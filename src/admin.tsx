@@ -5,18 +5,22 @@ import { ORDER_STATUSES, SAMPLE_MENU, audit, fmtDate, loadOrders, notify, rs, su
 type Team = { user_id: string; email: string; role: string; active?: boolean }
 let team: Team | null = null
 export const myRole = () => team?.role || ''
-const PAGES: [string, string, string[]][] = [
-  ['Dashboard', '/admin', ['Owner', 'Manager']],
-  ['Orders', '/admin/orders', ['Owner', 'Manager', 'Order Staff']],
-  ['Menu', '/admin/menu', ['Owner', 'Manager', 'Order Staff']],
-  ['Deals & Promos', '/admin/deals', ['Owner', 'Manager']],
-  ['Sales Report', '/admin/reports', ['Owner', 'Manager']],
-  ['Customers', '/admin/customers', ['Owner', 'Manager']],
-  ['Reviews', '/admin/reviews', ['Owner', 'Manager']],
-  ['Content', '/admin/content', ['Owner', 'Manager', 'Content Editor']],
-  ['Settings', '/admin/settings', ['Owner']],
-  ['Team', '/admin/team', ['Owner']],
-  ['Activity Log', '/admin/activity', ['Owner']],
+const PAGES: [string, string, string[], string][] = [
+  ['Dashboard', '/admin', ['Owner', 'Manager'], '▦'],
+  ['Orders', '/admin/orders', ['Owner', 'Manager', 'Order Staff'], '🧾'],
+  ['Notifications', '/admin/notifications', ['Owner', 'Manager', 'Order Staff'], '🔔'],
+  ['Menu', '/admin/menu', ['Owner', 'Manager'], '🍕'],
+  ['Stock', '/admin/stock', ['Order Staff'], '📦'],
+  ['Deals & Promos', '/admin/deals', ['Owner', 'Manager'], '🏷'],
+  ['Sales Report', '/admin/reports', ['Owner', 'Manager'], '📊'],
+  ['Customers', '/admin/customers', ['Owner', 'Manager'], '👥'],
+  ['Reviews', '/admin/reviews', ['Owner', 'Manager'], '★'],
+  ['Content', '/admin/content', ['Owner', 'Manager', 'Content Editor'], '📝'],
+  ['Settings', '/admin/settings', ['Owner'], '⚙'],
+  ['Team & Roles', '/admin/team', ['Owner'], '👤'],
+  ['Activity Log', '/admin/activity', ['Owner'], '🕘'],
+  ['My Activity', '/admin/my-activity', ['Order Staff', 'Content Editor'], '🕘'],
+  ['My Security', '/admin/security', ['Owner', 'Manager', 'Order Staff', 'Content Editor'], '🛡'],
 ]
 const can = (roles: string[]) => roles.includes(myRole())
 function Guard({ roles, children }: { roles: string[]; children: ReactNode }) {
@@ -25,16 +29,34 @@ function Guard({ roles, children }: { roles: string[]; children: ReactNode }) {
 }
 const Head = ({ label, title }: { label: string; title: string }) => <><p className="label">{label}</p><h2>{title}</h2></>
 
+const firstName = () => { const n = (team?.email || '').split('@')[0].split(/[._-]/)[0]; return n ? n.charAt(0).toUpperCase() + n.slice(1) : 'Team' }
+let lastLogin = ''
+function AdminHeader({ right }: { right?: ReactNode }) {
+  return <header className="a-header"><div className="a-headerin">
+    <div className="a-brand"><span className="a-flame">🔥</span><div><div className="a-brandname">SHOLA PIZZA <em>ADMIN</em></div><div className="a-brandsub">Team login · roles · security</div></div></div>
+    <div className="a-headright">{right}</div>
+  </div></header>
+}
+function AuthShell({ title, children }: { title: string; children: ReactNode }) {
+  return <div className="a-auth"><AdminHeader /><main className="a-authmain">
+    <p className="a-eyebrow">SHOLA PIZZA · TEAM ONLY</p><h1 className="a-h1">{title}</h1>
+    <div className="a-card a-authcard">{children}</div>
+    <p className="a-shield">🛡 No shared or default admin password exists. Every team member signs in with their own email, password and authenticator two-step code.</p>
+  </main></div>
+}
+
 export function AdminLayout() {
   const [state, setState] = useState<'loading' | 'setup' | 'login' | 'mfa-enroll' | 'mfa-verify' | 'denied' | 'ok'>('loading')
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [code, setCode] = useState('')
-  const [err, setErr] = useState(''); const [qr, setQr] = useState(''); const [factorId, setFactorId] = useState('')
+  const [err, setErr] = useState(''); const [msg, setMsg] = useState(''); const [qr, setQr] = useState(''); const [factorId, setFactorId] = useState('')
+  const [invite, setInvite] = useState(false); const [unread, setUnread] = useState(0)
   const nav = useNavigate()
 
   const check = async () => {
     if (!supabase) { setState('setup'); return }
     const { data: { session } } = await supabase.auth.getSession()
     if (!session) { setState('login'); return }
+    lastLogin = (session.user as any).last_sign_in_at || ''
     const { data: member } = await supabase.from('team_members').select('user_id,email,role,active').eq('user_id', session.user.id).eq('active', true).maybeSingle()
     if (!member) { setState('denied'); return }
     team = member as Team
@@ -45,35 +67,69 @@ export function AdminLayout() {
     if (totp) { setFactorId(totp.id); setState('mfa-verify') } else setState('mfa-enroll')
   }
   useEffect(() => { check() }, [])
+  useEffect(() => {
+    if (state !== 'ok' || !supabase) return
+    const load = () => supabase!.from('notifications').select('id', { count: 'exact', head: true }).eq('is_read', false).then(({ count }) => setUnread(count || 0))
+    load(); const t = setInterval(load, 20000); return () => clearInterval(t)
+  }, [state])
 
-  if (state === 'loading') return <main className="section narrow center"><p>Loading admin...</p></main>
-  if (state === 'setup') return <main className="section narrow"><p className="label">Admin Setup</p><h2>Connect <span>Supabase</span></h2>
-    <div className="feature"><p>The admin panel is in setup mode because the Supabase keys were not found. The customer panel runs with the sample menu.</p>
-    <ol><li>Create a free Supabase project</li><li><code>supabase/schema.sql</code> run in the SQL Editor</li><li>Vercel mein <code>VITE_SUPABASE_URL</code> aur <code>VITE_SUPABASE_ANON_KEY</code> add</li><li>Redeploy, then Owner login appears here</li></ol>
-    <p>Poori guide: <b>PUBLISH-GUIDE.md</b></p></div></main>
-  if (state === 'denied') return <main className="section narrow center"><h2>Access Denied</h2><p>This account is not a team member.</p><button className="btn" onClick={async () => { await supabase?.auth.signOut(); location.reload() }}>Sign Out</button></main>
-  if (state === 'login') return <main className="section narrow"><p className="label">Shola Pizza Admin</p><h2>Team <span>Login</span></h2>
-    <form className="form" onSubmit={async e => { e.preventDefault(); setErr(''); const { error } = await supabase!.auth.signInWithPassword({ email, password }); if (error) setErr('Email or password is incorrect.'); else check() }}>
-      <input type="email" required placeholder="Admin email" value={email} onChange={e => setEmail(e.target.value)} />
-      <input type="password" required placeholder="Password (12+ characters)" value={password} onChange={e => setPassword(e.target.value)} />
-      {err && <p className="err">{err}</p>}<button className="btn big">Login</button>
-      <p className="note">There is no default password. The first Owner is created in Supabase — see the guide.</p></form></main>
-  if (state === 'mfa-enroll') return <main className="section narrow"><p className="label">Two-Step Verification</p><h2>Set up <span>authenticator</span></h2>
-    {!qr ? <button className="btn big" onClick={async () => { const { data, error } = await supabase!.auth.mfa.enroll({ factorType: 'totp' }); if (error) setErr(error.message); else { setQr(data.totp.qr_code); setFactorId(data.id) } }}>Start Setup</button>
+  const verifyCode = async (fid: string, c: string) => {
+    const { data: ch, error: e1 } = await supabase!.auth.mfa.challenge({ factorId: fid }); if (e1) return e1.message
+    const { error } = await supabase!.auth.mfa.verify({ factorId: fid, challengeId: ch.id, code: c }); return error ? 'Incorrect two-step code.' : ''
+  }
+
+  if (state === 'loading') return <div className="a-auth"><AdminHeader /><main className="a-authmain"><p>Loading admin...</p></main></div>
+  if (state === 'setup') return <AuthShell title="Admin Setup"><p>The admin panel is in setup mode because the Supabase keys were not found. The customer panel runs with the sample menu.</p>
+    <ol><li>Create a free Supabase project</li><li>Run <code>supabase/schema.sql</code> in the SQL Editor</li><li>Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> in Vercel</li><li>Redeploy, then Owner login appears here</li></ol>
+    <p>Full guide: <b>PUBLISH-GUIDE.md</b></p></AuthShell>
+  if (state === 'denied') return <AuthShell title="Access Denied"><p>This account is not a team member.</p>
+    <button className="btn big a-full" onClick={async () => { await supabase?.auth.signOut(); location.reload() }}>Log Out</button></AuthShell>
+  if (state === 'login') return <AuthShell title="Admin Login">
+    <form className="form" onSubmit={async e => { e.preventDefault(); setErr(''); setMsg('')
+      const { error } = await supabase!.auth.signInWithPassword({ email, password })
+      if (error) { setErr('Email or password is incorrect.'); return }
+      if (code.trim()) {
+        const { data: factors } = await supabase!.auth.mfa.listFactors()
+        const totp = factors?.totp?.find(f => f.status === 'verified')
+        if (totp) { const m = await verifyCode(totp.id, code.trim()); if (m) { setErr(m); return } }
+      }
+      check() }}>
+      <label>Admin email<input type="email" required placeholder="Admin email" value={email} onChange={e => setEmail(e.target.value)} /></label>
+      <label>Password<input type="password" required placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} /></label>
+      <label>Two-step code<input inputMode="numeric" placeholder="6-digit authenticator code" value={code} onChange={e => setCode(e.target.value)} /></label>
+      {err && <p className="err">{err}</p>}{msg && <p className="ok">{msg}</p>}
+      <button className="btn big a-full">Log In Securely</button>
+      <button type="button" className="btn ghost a-full" onClick={() => setInvite(!invite)}>Have an invite or reset code?</button>
+      {invite && <div className="a-invite"><p>Team invites are issued by the Owner. If the Owner created your account, sign in above with the email and password given to you privately, then set up your authenticator on first login.</p>
+        <button type="button" className="btn small" onClick={async () => { if (!email) { setErr('Enter your admin email first.'); return } const { error } = await supabase!.auth.resetPasswordForEmail(email); setMsg(error ? error.message : 'Password reset email sent. Check your inbox.') }}>Send Password Reset Email</button></div>}
+      <p className="note">Forgot your password? Use the invite / reset option above, or ask the Owner.</p></form></AuthShell>
+  if (state === 'mfa-enroll') return <AuthShell title="Set Up Authenticator">
+    {!qr ? <><p>Two-step verification is mandatory for every team member.</p><button className="btn big a-full" onClick={async () => { const { data, error } = await supabase!.auth.mfa.enroll({ factorType: 'totp' }); if (error) setErr(error.message); else { setQr(data.totp.qr_code); setFactorId(data.id) } }}>Start Setup</button></>
     : <><p>Scan this QR with Google Authenticator / Authy, then enter the 6-digit code:</p><img src={qr} alt="TOTP QR" className="qr" />
-      <form className="form" onSubmit={async e => { e.preventDefault(); const { data: ch, error: e1 } = await supabase!.auth.mfa.challenge({ factorId }); if (e1) return setErr(e1.message); const { error } = await supabase!.auth.mfa.verify({ factorId, challengeId: ch.id, code }); if (error) setErr('Incorrect code.'); else check() }}>
-      <input required placeholder="6-digit code" value={code} onChange={e => setCode(e.target.value)} /><button className="btn big">Verify & Activate</button></form></>}
-    {err && <p className="err">{err}</p>}</main>
-  if (state === 'mfa-verify') return <main className="section narrow"><p className="label">Two-Step Verification</p><h2>Enter <span>code</span></h2>
-    <form className="form" onSubmit={async e => { e.preventDefault(); const { data: ch, error: e1 } = await supabase!.auth.mfa.challenge({ factorId }); if (e1) return setErr(e1.message); const { error } = await supabase!.auth.mfa.verify({ factorId, challengeId: ch.id, code }); if (error) setErr('Incorrect code.'); else check() }}>
-      <input required placeholder="6-digit authenticator code" value={code} onChange={e => setCode(e.target.value)} />{err && <p className="err">{err}</p>}<button className="btn big">Verify</button></form></main>
+      <form className="form" onSubmit={async e => { e.preventDefault(); const m = await verifyCode(factorId, code.trim()); if (m) setErr(m); else check() }}>
+      <label>Two-step code<input required inputMode="numeric" placeholder="6-digit code" value={code} onChange={e => setCode(e.target.value)} /></label>
+      <button className="btn big a-full">Verify &amp; Activate</button></form></>}
+    {err && <p className="err">{err}</p>}</AuthShell>
+  if (state === 'mfa-verify') return <AuthShell title="Enter Two-Step Code">
+    <form className="form" onSubmit={async e => { e.preventDefault(); const m = await verifyCode(factorId, code.trim()); if (m) setErr(m); else check() }}>
+      <label>Two-step code<input required inputMode="numeric" placeholder="6-digit authenticator code" value={code} onChange={e => setCode(e.target.value)} /></label>
+      {err && <p className="err">{err}</p>}<button className="btn big a-full">Verify</button></form></AuthShell>
 
-  return <div className="adminshell">
-    <aside className="sidebar"><div className="logo">🔥 SHOLA<em>ADMIN</em></div><p className="note">{team?.email}<br /><b>{team?.role}</b></p>
-      {PAGES.filter(([, , roles]) => can(roles)).map(([t, p]) => <NavLink key={p} to={p} end={p === '/admin'}>{t}</NavLink>)}
-      <Link to="/customer">View Customer Panel</Link>
-      <button className="btn ghost" onClick={async () => { await supabase?.auth.signOut(); nav('/admin'); location.reload() }}>Sign Out</button></aside>
-    <main className="adminmain"><Outlet /></main></div>
+  return <div className="a-shell">
+    <AdminHeader right={<><span className="a-user">{firstName()} · {team?.role}</span>
+      <Link className="btn ghost small" to="/customer">View Shop</Link>
+      <button className="btn small" onClick={async () => { await supabase?.auth.signOut(); nav('/admin'); location.reload() }}>Log Out</button></>} />
+    <main className="a-main">
+      <div className="a-hello"><div>
+        <p className="a-eyebrow">{(team?.role || '').toUpperCase()} · TWO-STEP ON</p>
+        <h1 className="a-h1">Assalam-o-Alaikum, {firstName()}</h1>
+        <p className="a-sub">{team?.email}{lastLogin ? ' · Last login ' + fmtDate(lastLogin) : ''}</p>
+      </div><span className="a-protected">🛡 Protected: Password + Authenticator</span></div>
+      <nav className="a-tabs">{PAGES.filter(([, , roles]) => can(roles)).map(([t, p, , icon]) =>
+        <NavLink key={p} to={p} end={p === '/admin'} className={({ isActive }) => 'a-tab' + (isActive ? ' active' : '')}>
+          <span>{icon}</span> {t}{t === 'Notifications' && unread > 0 ? <b className="a-count">{unread}</b> : null}</NavLink>)}</nav>
+      <Outlet />
+    </main></div>
 }
 
 type FullOrder = Order & { email?: string; order_type?: string; payment_status?: string; rider_name?: string; rider_phone?: string; subtotal?: number; discount?: number; delivery_charge?: number }
@@ -87,34 +143,66 @@ async function fetchOrders(limit = 300): Promise<FullOrder[]> {
 const isToday = (iso: string) => new Date(iso).toDateString() === new Date().toDateString()
 const liveOrders = (os: FullOrder[]) => os.filter(o => o.status !== 'Cancelled')
 
+const ROLE_CAN: Record<string, string[]> = {
+  Owner: ['Full control of orders, menu, deals and promos', 'Sales reports, customers and reviews', 'Website content and shop settings', 'Team & roles, activity log and security'],
+  Manager: ['Orders, menu, deals and promos', 'Sales reports, customers and reviews', 'Website content'],
+  'Order Staff': ['Live orders and order status', 'Menu stock on / off', 'Notifications'],
+  'Content Editor': ['Website content: hero, ticker, chefs, gallery, blog'],
+}
 export function Dashboard() {
   const [orders, setOrders] = useState<FullOrder[]>([])
+  const [extra, setExtra] = useState({ team: 0, active: 0, invites: 0, security: 0 })
+  const [activity, setActivity] = useState<any[]>([])
   useEffect(() => { const load = () => fetchOrders().then(setOrders); load(); const t = setInterval(load, 20000); return () => clearInterval(t) }, [])
+  useEffect(() => {
+    if (!supabase) return
+    supabase.from('audit_log').select('*').order('created_at', { ascending: false }).limit(5).then(({ data }) => data && setActivity(data))
+    if (myRole() === 'Owner') {
+      supabase.from('team_members').select('user_id,active').then(({ data }) => data && setExtra(x => ({ ...x, team: data.length, active: data.filter((m: any) => m.active !== false).length })))
+      const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString()
+      supabase.from('audit_log').select('id', { count: 'exact', head: true }).gte('created_at', weekAgo).then(({ count }) => setExtra(x => ({ ...x, security: count || 0 })))
+    }
+  }, [])
   const today = liveOrders(orders.filter(o => isToday(o.created_at)))
-  const pending = orders.filter(o => ['Received', 'Confirmed', 'Preparing'].includes(o.status))
+  const newOrders = orders.filter(o => o.status === 'Received')
+  const preparing = orders.filter(o => ['Preparing', 'Out for Delivery'].includes(o.status))
   const best = useMemo(() => {
     const counts = new Map<string, number>()
     liveOrders(orders).forEach(o => o.items.split(',').forEach(part => { const m = part.trim().match(/^(\d+)×\s*(.+?)(?:\s*\(|$)/); if (m) counts.set(m[2], (counts.get(m[2]) || 0) + Number(m[1])) }))
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
   }, [orders])
-  const last7 = useMemo(() => Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); const sales = liveOrders(orders).filter(o => new Date(o.created_at).toDateString() === d.toDateString()).reduce((s, o) => s + o.total, 0); return { day: d.toLocaleDateString('en-PK', { weekday: 'short' }), sales } }), [orders])
-  const max = Math.max(1, ...last7.map(d => d.sales))
-  return <Guard roles={['Owner', 'Manager']}><Head label="Dashboard" title={`Assalam-o-Alaikum, ${myRole()}`} />
-    <div className="grid3">
-      <div className="feature"><h3>{today.length}</h3><p>Today's orders</p></div>
-      <div className="feature"><h3>{rs(today.reduce((s, o) => s + o.total, 0))}</h3><p>Today's sales</p></div>
-      <div className="feature"><h3>{pending.length}</h3><p>Pending orders</p></div>
-      <div className="feature"><h3>{orders.filter(o => o.status === 'Delivered').length}</h3><p>Total delivered</p></div>
-      <div className="feature"><h3>{rs(liveOrders(orders).reduce((s, o) => s + o.total, 0))}</h3><p>Total sales (all time)</p></div>
-      <div className="feature"><h3>{orders.length}</h3><p>Total orders</p></div>
+  const last14 = useMemo(() => Array.from({ length: 14 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (13 - i)); const sales = liveOrders(orders).filter(o => new Date(o.created_at).toDateString() === d.toDateString()).reduce((s, o) => s + o.total, 0); return { day: d.toLocaleDateString('en-PK', { day: 'numeric', month: 'short' }), sales } }), [orders])
+  const max = Math.max(1, ...last14.map(d => d.sales))
+  const stats: [string, string][] = [
+    [String(today.length), "Today's Orders"],
+    [rs(today.reduce((s, o) => s + o.total, 0)), "Today's Sales"],
+    [String(newOrders.length), 'Pending (New)'],
+    [String(preparing.length), 'Preparing / On The Way'],
+  ]
+  return <Guard roles={['Owner', 'Manager']}><Head label="Dashboard" title="Dashboard" />
+    {newOrders.length > 0 && <div className="a-amber">⚠ {newOrders.length} new order{newOrders.length > 1 ? 's' : ''} waiting — open the Orders tab to confirm.</div>}
+    <div className="a-stats">{stats.map(([v, l]) => <div className="feature a-stat" key={l}><h3>{v}</h3><p>{l}</p></div>)}</div>
+    {myRole() === 'Owner' && <div className="a-stats">
+      <div className="feature a-stat"><h3>{extra.team}</h3><p>Team Members</p></div>
+      <div className="feature a-stat"><h3>{extra.active}</h3><p>Active Accounts</p></div>
+      <div className="feature a-stat"><h3>{extra.invites}</h3><p>Pending Invites</p></div>
+      <div className="feature a-stat"><h3>{extra.security}</h3><p>Security Events (7 Days)</p></div></div>}
+    <h3>Sales - Last 14 Days</h3>
+    <div className="chart a-chart">{last14.map(d => <div className="barwrap" key={d.day}><div className="bar a-bar" style={{ height: `${Math.max(4, (d.sales / max) * 140)}px` }} title={rs(d.sales)} /><span>{d.day}</span><small>{d.sales ? rs(d.sales) : ''}</small></div>)}</div>
+    <div className="a-two">
+      <div><h3>Best Sellers</h3>
+        {best.length ? best.map(([name, qty]) => <div className="line" key={name}><span>{name}</span><strong>{qty} sold</strong></div>) : <p className="empty">No sales data yet.</p>}</div>
+      <div><h3>Recent Orders</h3>
+        {orders.slice(0, 5).map(o => <div className="line" key={o.id}><span>{o.id} · {o.customer}</span><span>{o.status}</span><strong>{rs(o.total)}</strong></div>)}
+        {!orders.length && <p className="empty">No orders yet.</p>}</div>
     </div>
-    <h3>Last 7 Days Sales</h3>
-    <div className="chart">{last7.map(d => <div className="barwrap" key={d.day}><div className="bar" style={{ height: `${Math.max(4, (d.sales / max) * 140)}px` }} title={rs(d.sales)} /><span>{d.day}</span><small>{d.sales ? rs(d.sales) : ''}</small></div>)}</div>
-    <h3>Best Sellers</h3>
-    {best.length ? best.map(([name, qty]) => <div className="line" key={name}><span>{name}</span><strong>{qty} sold</strong></div>) : <p className="empty">No sales data yet.</p>}
-    <h3>Recent Orders</h3>
-    {orders.slice(0, 5).map(o => <div className="line" key={o.id}><span>{o.id} · {o.customer}</span><span>{o.status}</span><strong>{rs(o.total)}</strong></div>)}
-    {!orders.length && <p className="empty">No orders yet.</p>}</Guard>
+    <div className="a-two">
+      <div><h3>What Your Role Can Do</h3><div className="feature"><p><b>{myRole()}</b></p>
+        <ul className="a-rolelist">{(ROLE_CAN[myRole()] || []).map(r => <li key={r}>{r}</li>)}</ul></div></div>
+      <div><h3>Recent Security Activity</h3>
+        {activity.length ? activity.map(r => <div className="line" key={r.id}><span><b>{r.action}</b>{r.detail ? ' — ' + r.detail : ''}</span><span>{fmtDate(r.created_at)}</span></div>)
+          : <p className="empty">No recent security activity recorded.</p>}</div>
+    </div></Guard>
 }
 
 export function AdminOrders() {
@@ -142,30 +230,30 @@ export function AdminOrders() {
         <select value={o.status} onChange={e => patch(o, { status: e.target.value }, `${o.id} status: ${e.target.value}`)}>{ORDER_STATUSES.map(s => <option key={s}>{s}</option>)}</select>
         <select value={o.payment_status || 'Pending'} onChange={e => patch(o, { payment_status: e.target.value }, `${o.id} payment: ${e.target.value}`)}>{['Pending', 'Paid', 'Failed', 'Refunded'].map(s => <option key={s}>{s}</option>)}</select>
         <input placeholder="Rider name" defaultValue={o.rider_name || ''} id={`rn-${o.id}`} /><input placeholder="Rider phone" defaultValue={o.rider_phone || ''} id={`rp-${o.id}`} />
-        <button className="btn small" onClick={() => patch(o, { rider_name: (document.getElementById(`rn-${o.id}`) as HTMLInputElement).value, rider_phone: (document.getElementById(`rp-${o.id}`) as HTMLInputElement).value }, `${o.id} rider save`)}>Rider Save</button>
+        <button className="btn small" onClick={() => patch(o, { rider_name: (document.getElementById(`rn-${o.id}`) as HTMLInputElement).value, rider_phone: (document.getElementById(`rp-${o.id}`) as HTMLInputElement).value }, `${o.id} rider saved`)}>Rider Save</button>
         <button className="btn small ghost" onClick={() => setReceipt(o)}>Receipt</button>
         {can(['Owner', 'Manager']) && o.status !== 'Cancelled' && <button className="btn small ghost" onClick={() => patch(o, { status: 'Cancelled' }, `${o.id} cancelled`)}>Cancel Order</button>}
       </div></div>)}
     {!list.length && <p className="empty">No orders found.</p>}</Guard>
 }
 
-export function AdminMenu() {
+export function AdminMenu({ stock = false }: { stock?: boolean } = {}) {
   const [menu, setMenu] = useState<MenuItem[]>(SAMPLE_MENU); const [msg, setMsg] = useState(''); const [q, setQ] = useState('')
   const load = () => supabase?.from('menu_items').select('*').order('category').order('name').then(({ data }) => { if (data?.length) setMenu(data as MenuItem[]) })
   useEffect(() => { load() }, [])
-  const manage = can(['Owner', 'Manager'])
+  const manage = !stock && can(['Owner', 'Manager'])
   const save = async (item: MenuItem) => {
     if (!supabase) return
     const fields = manage ? { name: item.name, description: item.description, price: item.price, category: item.category, image: item.image, available: item.available } : { available: item.available }
     const { error } = await supabase.from('menu_items').update(fields).eq('id', item.id)
-    setMsg(error ? error.message : item.name + ' save ho gaya ✓'); if (!error) audit(team?.email || '', 'Menu update', item.name)
+    setMsg(error ? error.message : item.name + ' saved ✓'); if (!error) audit(team?.email || '', 'Menu update', item.name)
   }
   const add = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget)
     const { error } = await supabase!.from('menu_items').insert({ name: f.get('name'), description: f.get('description'), price: Number(f.get('price')), category: f.get('category'), image: f.get('image') })
-    setMsg(error ? error.message : 'Naya item add ho gaya ✓'); if (!error) { audit(team?.email || '', 'Menu add', String(f.get('name'))); load(); e.currentTarget.reset() } }
-  const del = async (item: MenuItem) => { if (!confirm(item.name + ' delete kar dun?')) return; const { error } = await supabase!.from('menu_items').delete().eq('id', item.id); setMsg(error ? error.message : item.name + ' delete ho gaya'); if (!error) { audit(team?.email || '', 'Menu delete', item.name); load() } }
+    setMsg(error ? error.message : 'New item added ✓'); if (!error) { audit(team?.email || '', 'Menu add', String(f.get('name'))); load(); e.currentTarget.reset() } }
+  const del = async (item: MenuItem) => { if (!confirm(item.name + ' delete?')) return; const { error } = await supabase!.from('menu_items').delete().eq('id', item.id); setMsg(error ? error.message : item.name + ' deleted'); if (!error) { audit(team?.email || '', 'Menu delete', item.name); load() } }
   const cats = Array.from(new Set(menu.map(m => m.category)))
-  return <Guard roles={['Owner', 'Manager', 'Order Staff']}><Head label="Menu" title="Menu Items, Prices & Stock" />
+  return <Guard roles={['Owner', 'Manager', 'Order Staff']}><Head label={stock ? "Stock" : "Menu"} title={stock ? "Menu Stock" : "Menu Items, Prices & Stock"} />
     {msg && <p className="ok">{msg}</p>}<input placeholder="Search item..." value={q} onChange={e => setQ(e.target.value)} />
     {manage && <form className="form feature" onSubmit={add}><h3>Add New Item</h3>
       <input name="name" required placeholder="Item name" /><input name="description" placeholder="Description" />
@@ -188,10 +276,10 @@ export function AdminDeals() {
   const load = () => { supabase?.from('deals').select('*').order('sort_order').then(({ data }) => data && setDeals(data as Deal[])); supabase?.from('promo_codes').select('*').order('code').then(({ data }) => data && setPromos(data as Promo[])) }
   useEffect(() => { load() }, [])
   const dealSave = async (d: Deal) => { const { error } = await supabase!.from('deals').update({ name: d.name, description: d.description, price: d.price, image: d.image, active: d.active }).eq('id', d.id); setMsg(error ? error.message : d.name + ' save ✓'); audit(team?.email || '', 'Deal update', d.name) }
-  const dealAdd = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget); const { error } = await supabase!.from('deals').insert({ name: f.get('name'), description: f.get('description'), price: Number(f.get('price')), image: f.get('image') }); setMsg(error ? error.message : 'Deal add ho gayi ✓'); if (!error) { load(); e.currentTarget.reset() } }
+  const dealAdd = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget); const { error } = await supabase!.from('deals').insert({ name: f.get('name'), description: f.get('description'), price: Number(f.get('price')), image: f.get('image') }); setMsg(error ? error.message : 'Deal added ✓'); if (!error) { load(); e.currentTarget.reset() } }
   const promoAdd = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget)
     const { error } = await supabase!.from('promo_codes').insert({ code: String(f.get('code')).toUpperCase(), discount_percent: Number(f.get('percent')), min_order: Number(f.get('min') || 0), usage_limit: f.get('limit') ? Number(f.get('limit')) : null, expires_at: f.get('expires') || null })
-    setMsg(error ? error.message : 'Promo code ban gaya ✓'); if (!error) { audit(team?.email || '', 'Promo add', String(f.get('code'))); load(); e.currentTarget.reset() } }
+    setMsg(error ? error.message : 'Promo code created ✓'); if (!error) { audit(team?.email || '', 'Promo add', String(f.get('code'))); load(); e.currentTarget.reset() } }
   const promoPatch = async (p: Promo, fields: Partial<Promo>) => { const { error } = await supabase!.from('promo_codes').update(fields).eq('id', p.id); setMsg(error ? error.message : p.code + ' update ✓'); load() }
   return <Guard roles={['Owner', 'Manager']}><Head label="Deals & Promos" title="Deals and Promo Codes" />{msg && <p className="ok">{msg}</p>}
     <h3>Deals</h3>
@@ -240,7 +328,7 @@ export function AdminReports() {
       <button className="btn small" onClick={csv}>CSV Download</button></div>
     <div className="grid3"><div className="feature"><h3>{list.length}</h3><p>Orders</p></div><div className="feature"><h3>{rs(sales)}</h3><p>Sales</p></div>
       <div className="feature"><h3>{list.length ? rs(Math.round(sales / Math.max(1, liveOrders(list).length))) : rs(0)}</h3><p>Average order</p></div></div>
-    <h3>Din ke hisab se sales</h3>
+    <h3>Sales by Day</h3>
     {byDay.length ? <div className="chart">{byDay.slice(-14).map(([d, v]) => <div className="barwrap" key={d}><div className="bar" style={{ height: `${Math.max(4, (v / max) * 140)}px` }} title={rs(v)} /><span>{d}</span><small>{rs(v)}</small></div>)}</div> : <p className="empty">No sales in this period.</p>}
     {list.map(o => <div className="line" key={o.id}><span>{o.id} · {o.customer} · {fmtDate(o.created_at)}</span><span>{o.payment} · {o.status}</span><strong>{rs(o.total)}</strong></div>)}</Guard>
 }
@@ -277,7 +365,7 @@ export function AdminReviews() {
       <strong>{r.headline || 'Review'} — {r.customer_name}</strong><p>{r.body}</p>
       <p className="note">{r.status}{r.order_number ? ' · Order ' + r.order_number : ''} · {fmtDate(r.created_at)}</p>
       {r.reply && <p><b>Shop reply:</b> {r.reply}</p>}
-      <div className="row wrap"><input placeholder="Reply likho..." id={`reply-${r.id}`} defaultValue={r.reply} />
+      <div className="row wrap"><input placeholder="Write a reply..." id={`reply-${r.id}`} defaultValue={r.reply} />
         <button className="btn small" onClick={() => patch(r, { reply: (document.getElementById(`reply-${r.id}`) as HTMLInputElement).value })}>Reply Save</button>
         {r.status !== 'Approved' && <button className="btn small" onClick={() => patch(r, { status: 'Approved' })}>Approve</button>}
         {r.status !== 'Hidden' && <button className="btn small ghost" onClick={() => patch(r, { status: 'Hidden' })}>Hide</button>}
@@ -293,10 +381,10 @@ export function AdminContent() {
   const save = async (c: ContentItem) => { const { error } = await supabase!.from('content_items').update({ title: c.title, subtitle: c.subtitle, body: c.body, image: c.image, active: c.active, sort_order: c.sort_order }).eq('id', c.id); setMsg(error ? error.message : c.title + ' save ✓'); audit(team?.email || '', 'Content update', c.type + ': ' + c.title) }
   const add = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget)
     const { error } = await supabase!.from('content_items').insert({ type, title: f.get('title'), subtitle: f.get('subtitle'), body: f.get('body'), image: f.get('image'), sort_order: items.filter(i => i.type === type).length + 1 })
-    setMsg(error ? error.message : 'Content add ho gaya ✓'); if (!error) { load(); e.currentTarget.reset() } }
+    setMsg(error ? error.message : 'Content added ✓'); if (!error) { load(); e.currentTarget.reset() } }
   return <Guard roles={['Owner', 'Manager', 'Content Editor']}><Head label="Content" title="Website Content" />{msg && <p className="ok">{msg}</p>}
     <div className="row wrap">{CONTENT_TYPES.map(([t, label]) => <button key={t} className={'tab' + (type === t ? ' active' : '')} onClick={() => setType(t)}>{label}</button>)}</div>
-    <form className="form feature" onSubmit={add}><h3>Naya {type} add</h3><input name="title" required placeholder="Title" /><input name="subtitle" placeholder="Subtitle / role" />
+    <form className="form feature" onSubmit={add}><h3>Add New {type}</h3><input name="title" required placeholder="Title" /><input name="subtitle" placeholder="Subtitle / role" />
       <textarea name="body" placeholder="Text / description" rows={3} /><input name="image" placeholder="Photo URL (https://...)" /><button className="btn">Add</button></form>
     {items.filter(c => c.type === type).map(c => { const i = items.indexOf(c); const set = (patch: Partial<ContentItem>) => setItems(cs => cs.map((x, j) => j === i ? { ...x, ...patch } : x))
       return <div className="feature" key={c.id}>{c.image && <img className="thumb big" src={c.image} alt={c.title} />}
@@ -306,7 +394,7 @@ export function AdminContent() {
         <label><input type="checkbox" checked={c.active} onChange={e => set({ active: e.target.checked })} /> Show on website</label>
         <button className="btn small" onClick={() => save(c)}>Save</button>
         <button className="btn small ghost" onClick={async () => { if (confirm(c.title + ' delete?')) { await supabase!.from('content_items').delete().eq('id', c.id); load() } }}>Delete</button></div></div></div> })}
-    {!items.filter(c => c.type === type).length && <p className="empty">Is type mein content nahi. Upar se add.</p>}</Guard>
+    {!items.filter(c => c.type === type).length && <p className="empty">No content of this type yet. Add it above.</p>}</Guard>
 }
 
 export function AdminSettings() {
@@ -318,13 +406,13 @@ export function AdminSettings() {
   const save = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget)
     const payload = { id: 1, shop_name: f.get('shop_name'), phone: f.get('phone'), address: f.get('address'), opening_hours: f.get('opening_hours'), open_time: f.get('open_time'), close_time: f.get('close_time'), free_delivery_over: Number(f.get('free_delivery_over') || 2500),
       delivery_areas: areas, payments, social: { instagram: f.get('instagram'), facebook: f.get('facebook'), whatsapp: f.get('whatsapp') } }
-    const { error } = await supabase!.from('shop_settings').upsert(payload); setMsg(error ? error.message : 'Settings save ho gayin ✓'); if (!error) audit(team?.email || '', 'Settings update', '') }
-  return <Guard roles={['Owner']}><Head label="Settings" title="Shop Settings (Owner Only)" />{msg && <p className="ok">{msg}</p>}
+    const { error } = await supabase!.from('shop_settings').upsert(payload); setMsg(error ? error.message : 'Settings saved ✓'); if (!error) audit(team?.email || '', 'Settings update', '') }
+  return <Guard roles={['Owner']}><Head label="Settings" title="Shop Settings" />{msg && <p className="ok">{msg}</p>}
     <form className="form" onSubmit={save}>
       <label>Shop name<input name="shop_name" defaultValue={s.shop_name || 'Shola Pizza'} /></label>
       <label>Phone<input name="phone" defaultValue={s.phone || ''} /></label>
       <label>Address<input name="address" defaultValue={s.address || ''} /></label>
-      <label>Opening hours (show karne ke liye)<input name="opening_hours" defaultValue={s.opening_hours || ''} /></label>
+      <label>Opening hours (shown on website)<input name="opening_hours" defaultValue={s.opening_hours || ''} /></label>
       <div className="row wrap"><label>Open time<input name="open_time" type="time" defaultValue={s.open_time || '12:00'} /></label>
         <label>Close time<input name="close_time" type="time" defaultValue={s.close_time || '02:00'} /></label>
         <label>Free delivery over (Rs.)<input name="free_delivery_over" type="number" defaultValue={s.free_delivery_over ?? 2500} /></label></div>
@@ -332,7 +420,7 @@ export function AdminSettings() {
       {areas.map((a, i) => <div className="line" key={i}><input value={a.name} onChange={e => setS({ ...s, delivery_areas: areas.map((x, j) => j === i ? { ...x, name: e.target.value } : x) })} />
         <input type="number" value={a.charge} onChange={e => setS({ ...s, delivery_areas: areas.map((x, j) => j === i ? { ...x, charge: Number(e.target.value) } : x) })} />
         <button type="button" className="btn small ghost" onClick={() => setS({ ...s, delivery_areas: areas.filter((_, j) => j !== i) })}>Remove</button></div>)}
-      <button type="button" className="btn small" onClick={() => setS({ ...s, delivery_areas: [...areas, { name: '', charge: 150 }] })}>+ Area Add Karo</button>
+      <button type="button" className="btn small" onClick={() => setS({ ...s, delivery_areas: [...areas, { name: '', charge: 150 }] })}>+ Add Area</button>
       <h3>Payment Methods</h3>
       {[['cod', 'Cash on Delivery'], ['jazzcash', 'JazzCash'], ['easypaisa', 'Easypaisa'], ['card', 'Debit/Credit Card']].map(([k, label]) =>
         <label key={k}><input type="checkbox" checked={!!payments[k]} onChange={e => setS({ ...s, payments: { ...payments, [k]: e.target.checked } })} /> {label}</label>)}
@@ -350,32 +438,83 @@ export function AdminTeam() {
   const load = () => supabase?.from('team_members').select('*').order('created_at').then(({ data }) => data && setMembers(data as Team[]))
   useEffect(() => { load() }, [])
   const patch = async (m: Team, fields: Partial<Team>) => {
-    if (m.user_id === team?.user_id && (fields.active === false || (fields.role && fields.role !== 'Owner'))) { setMsg('Owner khud ko suspend/demote nahi kar sakta.'); return }
+    if (m.user_id === team?.user_id && (fields.active === false || (fields.role && fields.role !== 'Owner'))) { setMsg('The Owner cannot suspend or demote themselves.'); return }
     const { error } = await supabase!.from('team_members').update(fields).eq('user_id', m.user_id); setMsg(error ? error.message : m.email + ' update ✓'); audit(team?.email || '', 'Team update', m.email + ' ' + JSON.stringify(fields)); load() }
-  const remove = async (m: Team) => { if (m.role === 'Owner') { setMsg('Owner ko remove nahi kar sakte.'); return } if (!confirm(m.email + ' ka access khatam kar dun?')) return
-    const { error } = await supabase!.from('team_members').delete().eq('user_id', m.user_id); setMsg(error ? error.message : m.email + ' remove ho gaya'); audit(team?.email || '', 'Team remove', m.email); load() }
-  return <Guard roles={['Owner']}><Head label="Team" title="Team Management (Owner Only)" />{msg && <p className="ok">{msg}</p>}
-    <div className="feature"><h3>Naya member invite karna</h3><ol>
+  const remove = async (m: Team) => { if (m.role === 'Owner') { setMsg('The Owner cannot be removed.'); return } if (!confirm(m.email + ' — remove access?')) return
+    const { error } = await supabase!.from('team_members').delete().eq('user_id', m.user_id); setMsg(error ? error.message : m.email + ' removed'); audit(team?.email || '', 'Team remove', m.email); load() }
+  return <Guard roles={['Owner']}><Head label="Team & Roles" title="Team & Roles" />{msg && <p className="ok">{msg}</p>}
+    <div className="feature"><h3>Invite a New Member</h3><ol>
       <li>Supabase Dashboard → <b>Authentication → Users → Add user</b>: member email + strong password (12+ characters), <b>Auto Confirm ON</b>. Give the password to the member privately, never in a group chat.</li>
       <li>Then run this query in the Supabase <b>SQL Editor</b> with the member email and role:</li></ol>
       <pre className="codeblock">{`insert into public.team_members (user_id, email, role, active)
 select id, email, 'Manager', true from auth.users where email = 'member@email.com'
 on conflict (user_id) do update set role = 'Manager', active = true;`}</pre>
-      <p className="note">Role ki jagah Manager / Order Staff / Content Editor likh sakte ho. Member pehle login par authenticator QR scan karke two-step lazmi setup karega.</p></div>
-    {members.map(m => <div className="line" key={m.user_id}><span><b>{m.email}</b>{m.user_id === team?.user_id ? ' (tum)' : ''}</span>
+      <p className="note">Use Manager / Order Staff / Content Editor as the role. On first login the member must scan the authenticator QR and set up two-step verification.</p></div>
+    {members.map(m => <div className="line" key={m.user_id}><span><b>{m.email}</b>{m.user_id === team?.user_id ? ' (you)' : ''}</span>
       <select value={m.role} disabled={m.role === 'Owner'} onChange={e => patch(m, { role: e.target.value })}>{['Owner', 'Manager', 'Order Staff', 'Content Editor'].map(r => <option key={r}>{r}</option>)}</select>
       <label><input type="checkbox" checked={m.active !== false} disabled={m.role === 'Owner'} onChange={e => patch(m, { active: e.target.checked })} /> Active</label>
       {m.role !== 'Owner' && <button className="btn small ghost" onClick={() => remove(m)}>Remove</button>}</div>)}
-    {!members.length && <p className="empty">Team members load nahi hue.</p>}</Guard>
+    {!members.length && <p className="empty">No team members loaded.</p>}</Guard>
 }
 
 export function AdminActivity() {
   const [rows, setRows] = useState<any[]>([]); const [q, setQ] = useState('')
   useEffect(() => { supabase?.from('audit_log').select('*').order('created_at', { ascending: false }).limit(200).then(({ data }) => data && setRows(data)) }, [])
   const list = rows.filter(r => (r.actor + r.action + r.detail).toLowerCase().includes(q.toLowerCase()))
-  return <Guard roles={['Owner']}><Head label="Activity Log" title="Activity Log (Owner Only)" />
+  return <Guard roles={['Owner']}><Head label="Activity Log" title="Activity Log" />
     <input placeholder="Search actor / action..." value={q} onChange={e => setQ(e.target.value)} />
     {list.map(r => <div className="line" key={r.id}><span><b>{r.action}</b> — {r.detail}</span><span>{r.actor}</span><span>{fmtDate(r.created_at)}</span></div>)}
-    {!list.length && <p className="empty">Abhi activity record nahi.</p>}</Guard>
+    {!list.length && <p className="empty">No activity recorded yet.</p>}</Guard>
 }
+
+export function AdminNotifications() {
+  const [rows, setRows] = useState<any[]>([]); const [msg, setMsg] = useState('')
+  const load = () => supabase?.from('notifications').select('*').order('created_at', { ascending: false }).limit(100).then(({ data }) => data && setRows(data))
+  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t) }, [])
+  const mark = async (id?: string) => {
+    if (!supabase) return
+    const q = supabase.from('notifications').update({ is_read: true })
+    const { error } = id ? await q.eq('id', id) : await q.eq('is_read', false)
+    setMsg(error ? error.message : 'Marked as read ✓'); load()
+  }
+  return <Guard roles={['Owner', 'Manager', 'Order Staff']}><Head label="Notifications" title="Notifications" />{msg && <p className="ok">{msg}</p>}
+    {rows.some(r => !r.is_read) && <button className="btn small" onClick={() => mark()}>Mark All Read</button>}
+    {rows.map(r => <div className="feature" key={r.id}><div className="row between"><strong>{r.title}</strong><span>{r.is_read ? 'Read' : '● Unread'}</span></div>
+      <p>{r.body}{r.order_number ? ' · Order ' + r.order_number : ''}{r.phone ? ' · ' + r.phone : ''}</p>
+      <p className="note">{fmtDate(r.created_at)}</p>
+      {!r.is_read && <button className="btn small ghost" onClick={() => mark(r.id)}>Mark Read</button>}</div>)}
+    {!rows.length && <p className="empty">No notifications yet. New order alerts will appear here.</p>}</Guard>
+}
+
+export function AdminMyActivity() {
+  const [rows, setRows] = useState<any[]>([])
+  useEffect(() => { supabase?.from('audit_log').select('*').eq('actor', team?.email || '').order('created_at', { ascending: false }).limit(100).then(({ data }) => data && setRows(data)) }, [])
+  return <Guard roles={['Order Staff', 'Content Editor']}><Head label="My Activity" title="My Activity" />
+    {rows.map(r => <div className="line" key={r.id}><span><b>{r.action}</b>{r.detail ? ' — ' + r.detail : ''}</span><span>{fmtDate(r.created_at)}</span></div>)}
+    {!rows.length && <p className="empty">No activity recorded for your account yet.</p>}</Guard>
+}
+
+export function AdminSecurity() {
+  const [msg, setMsg] = useState(''); const [factors, setFactors] = useState<any[]>([])
+  useEffect(() => { supabase?.auth.mfa.listFactors().then(({ data }) => setFactors(data?.totp || [])) }, [])
+  const change = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget)
+    const pw = String(f.get('password') || '')
+    if (pw.length < 12) { setMsg('Password must be at least 12 characters.'); return }
+    if (pw !== String(f.get('confirm') || '')) { setMsg('Passwords do not match.'); return }
+    const { error } = await supabase!.auth.updateUser({ password: pw })
+    setMsg(error ? error.message : 'Password changed ✓'); if (!error) { audit(team?.email || '', 'Password changed', ''); e.currentTarget.reset() } }
+  return <Guard roles={['Owner', 'Manager', 'Order Staff', 'Content Editor']}><Head label="My Security" title="My Security" />{msg && <p className="ok">{msg}</p>}
+    <div className="feature"><h3>Account</h3><p>{team?.email} · {team?.role}{lastLogin ? ' · Last login ' + fmtDate(lastLogin) : ''}</p>
+      <p>🛡 Protected: Password + Authenticator</p></div>
+    <div className="feature"><h3>Authenticator (Two-Step)</h3>
+      {factors.length ? factors.map(f => <p key={f.id}>Authenticator app — {f.status === 'verified' ? 'Active ✓' : f.status}</p>) : <p>No authenticator enrolled yet. It is set up on first login.</p>}</div>
+    <form className="form feature" onSubmit={change}><h3>Change Password</h3>
+      <label>New password (12+ characters)<input name="password" type="password" required /></label>
+      <label>Confirm new password<input name="confirm" type="password" required /></label>
+      <button className="btn">Change Password</button></form>
+    <div className="feature"><h3>Sessions</h3><p>Sign out on this device, or everywhere if you think someone else has access.</p>
+      <button className="btn small" onClick={async () => { await supabase?.auth.signOut(); location.href = '/admin' }}>Log Out</button>{' '}
+      <button className="btn small ghost" onClick={async () => { await supabase?.auth.signOut({ scope: 'global' }); location.href = '/admin' }}>Log Out Everywhere</button></div></Guard>
+}
+
 export { supabaseConfigured }

@@ -6,6 +6,16 @@ export type Ctx = { menu: MenuItem[]; cart: CartLine[]; add: (i: MenuItem, size:
 let ctx: Ctx
 export const useCtx = () => ctx
 
+const Ico = ({ d, size = 20 }: { d: string; size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+const Flame = ({ size = 22 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c1 3-1 4.5-2.2 6C8.6 9.4 8 10.6 8 12a4 4 0 0 0 8 0c0-1-.4-1.9-1-2.8-.3 1-.9 1.7-1.8 2.1C13.7 8.6 14.5 5 12 2zm0 20a7 7 0 0 1-7-7c0-2.4 1.1-4.3 2.4-6C8.9 7 10.4 5.2 10.8 2.6c2.9 1.7 4.6 4.4 4.9 7.2.5-.5.9-1.1 1.2-1.9 1.2 1.5 2.1 3.4 2.1 5.6a7 7 0 0 1-7 7.5z" /></svg>
+const Logo = () => <Link to="/customer" className="x-logo"><span className="x-logocircle"><Flame /></span><span className="x-logotext">SHOLA<em>PIZZA</em></span></Link>
+const Socials = () => <span className="x-socials">
+  <a href="#" aria-label="Facebook"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M14 9h3l-.5 3H14v10h-3.5V12H8V9h2.5V7c0-2.5 1.5-4 4-4H17v3h-1.8c-1 0-1.2.4-1.2 1.2V9z" /></svg></a>
+  <a href="#" aria-label="Instagram"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.2" cy="6.8" r="1" fill="currentColor" stroke="none" /></svg></a>
+  <a href="#" aria-label="Twitter"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M22 5.9c-.7.3-1.5.6-2.3.7a4 4 0 0 0 1.8-2.2c-.8.5-1.7.8-2.6 1a4.1 4.1 0 0 0-7 3.7A11.6 11.6 0 0 1 3.4 4.7a4.1 4.1 0 0 0 1.3 5.5c-.7 0-1.3-.2-1.9-.5v.1a4.1 4.1 0 0 0 3.3 4 4.2 4.2 0 0 1-1.9.1 4.1 4.1 0 0 0 3.8 2.8A8.3 8.3 0 0 1 2 18.4a11.7 11.7 0 0 0 6.3 1.8c7.5 0 11.7-6.3 11.7-11.7v-.5c.8-.6 1.5-1.3 2-2.1z" /></svg></a>
+  <a href="#" aria-label="YouTube"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M22 8.2a2.8 2.8 0 0 0-2-2C18.3 5.8 12 5.8 12 5.8s-6.3 0-8 .4a2.8 2.8 0 0 0-2 2A29 29 0 0 0 1.6 12 29 29 0 0 0 2 15.8a2.8 2.8 0 0 0 2 2c1.7.4 8 .4 8 .4s6.3 0 8-.4a2.8 2.8 0 0 0 2-2 29 29 0 0 0 .4-3.8 29 29 0 0 0-.4-3.8zM9.8 15.5v-7l6 3.5-6 3.5z" /></svg></a>
+</span>
+
 export function CustomerLayout() {
   const [menu, setMenu] = useState<MenuItem[]>(SAMPLE_MENU)
   const [cart, setCart] = useState<CartLine[]>(() => { try { return JSON.parse(localStorage.getItem('shola-cart') || '[]') } catch { return [] } })
@@ -19,9 +29,9 @@ export function CustomerLayout() {
     supabase?.from('content_items').select('*').eq('active', true).order('sort_order').then(({ data }) => { if (data?.length) setContent(data as ContentItem[]) })
     supabase?.from('reviews').select('*').eq('status', 'Approved').order('created_at', { ascending: false }).then(({ data }) => { if (data?.length) setReviews(data as Review[]) })
     supabase?.from('shop_settings').select('*').eq('id', 1).maybeSingle().then(({ data }) => { if (data) setSettings(data as Settings) }) }, [])
-  const [drawer, setDrawer] = useState(false); const [userEmail, setUserEmail] = useState('')
+  const [drawer, setDrawer] = useState(false); const [userEmail, setUserEmail] = useState(''); const [mobileOpen, setMobileOpen] = useState(false)
   useEffect(() => { document.title = 'Shola Pizza — Karachi'; const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) e.target.classList.add('in') }), { threshold: .08 })
-    const scan = () => document.querySelectorAll('section,.card,.feature').forEach(el => { el.classList.add('reveal'); io.observe(el) })
+    const scan = () => document.querySelectorAll('section,.card,.feature').forEach(el => { if (!el.classList.contains('reveal')) { el.classList.add('reveal'); io.observe(el) } })
     scan(); const mo = new MutationObserver(scan); mo.observe(document.body, { childList: true, subtree: true }); return () => { io.disconnect(); mo.disconnect() } }, [])
   useEffect(() => { supabase?.auth.getSession().then(({ data }) => setUserEmail(data.session?.user.email || '')) }, [])
   const add = (item: MenuItem, size: string, opts?: { unit: number; label: string; qty: number }) => {
@@ -33,30 +43,57 @@ export function CustomerLayout() {
   }
   ctx = { menu, cart, deals, content, reviews, settings, add, openCart: () => setDrawer(true), userEmail, setQty: (idx, q) => setCart(c => q <= 0 ? c.filter((_, i) => i !== idx) : c.map((l, i) => i === idx ? { ...l, qty: q } : l)), clear: () => setCart([]) }
   const count = cart.reduce((s, l) => s + l.qty, 0)
+  const links: [string, string][] = [['Home', '/customer'], ['Menu', '/customer/menu'], ['Deals', '/customer/deals'], ['Gallery', '/customer/gallery'], ['Contact', '/customer/contact']]
   return <div>
-    <div className="topbar"><span>{settings?.address || 'Shop 12, Main Boulevard, Gulshan-e-Iqbal, Karachi'}</span><span>{settings?.phone || '0300-0000000'} · Open {settings?.opening_hours || '12 PM – 2 AM'}</span><span className="socials"><a href="#" aria-label="Facebook">f</a><a href="#" aria-label="Instagram">◎</a><a href="#" aria-label="TikTok">♪</a></span></div>
-    <header className="nav">
-      <nav className="navlinks">{[['Home','/customer'],['Menu','/customer/menu'],['Deals','/customer/deals'],['Gallery','/customer/gallery'],['Contact','/customer/contact']].map(([t,p]) => <NavLink key={p} to={p} end={p==='/customer'}>{t}</NavLink>)}</nav>
-      <Link to="/customer" className="logo"><span className="flame">🔥</span> SHOLA<em>PIZZA</em></Link>
-      <div className="navright"><form className="searchbox" onSubmit={e => { e.preventDefault(); location.href = '/customer/menu?q=' + encodeURIComponent(String(new FormData(e.currentTarget).get('q') || '')) }}><input name="q" placeholder="Search pizza..." /><button className="btn small" type="submit" aria-label="Search">⌕</button></form>
-      
-      {userEmail ? <Link to="/customer/account">{userEmail.split('@')[0]}</Link> : <Link to="/customer/login">Login</Link>}
-      <button className="cartbtn" onClick={() => setDrawer(true)}>Cart ({count})</button><Link to="/customer/menu" className="btn small">ORDER NOW</Link></div>
+    <div className="x-topbar"><div className="x-wrap x-topbarin">
+      <span className="x-topaddr">{settings?.address || 'Shop 12, Main Boulevard, Gulshan-e-Iqbal, Karachi'}</span>
+      <span className="x-open"><i />Open now</span>
+      <span className="x-topright"><a href={'tel:' + (settings?.phone || '0300-0000000')}>{settings?.phone || '0300-0000000'}</a><Socials /></span>
+    </div></div>
+    <header className="x-nav"><div className="x-wrap x-navin">
+      <button className="x-burger" aria-label="Menu" onClick={() => setMobileOpen(!mobileOpen)}><Ico d="M4 7h16M4 12h16M4 17h16" /></button>
+      <nav className="x-navlinks">{links.map(([t, p]) => <NavLink key={p} to={p} end={p === '/customer'}>{t}</NavLink>)}</nav>
+      <Logo />
+      <div className="x-navright">
+        <Link to="/customer/menu" aria-label="Search" className="x-iconbtn"><Ico d="M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm4.5 10.5L21 21" /></Link>
+        {userEmail ? <Link to="/customer/account" className="x-login"><Ico d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8c1-3.5 3.8-5 7-5s6 1.5 7 5" size={18} />{userEmail.split('@')[0]}</Link>
+          : <Link to="/customer/login" className="x-login"><Ico d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8c1-3.5 3.8-5 7-5s6 1.5 7 5" size={18} />LOGIN</Link>}
+        <button className="x-iconbtn x-cart" aria-label="Cart" onClick={() => setDrawer(true)}><Ico d="M3 4h2l2.4 12.2A2 2 0 0 0 9.4 18h8.4a2 2 0 0 0 2-1.6L21 8H6m3 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm9 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2z" />{count > 0 && <span className="x-badge">{count}</span>}</button>
+        <Link to="/customer/menu" className="x-ordernow">ORDER NOW</Link>
+      </div>
+    </div>
+    {mobileOpen && <nav className="x-mobilemenu">
+      {links.map(([t, p]) => <NavLink key={p} to={p} end={p === '/customer'} onClick={() => setMobileOpen(false)}>{t}</NavLink>)}
+      <Link to="/customer/login" onClick={() => setMobileOpen(false)}>Login</Link>
+      <Link to="/customer/signup" onClick={() => setMobileOpen(false)}>Sign Up</Link>
+      <Link to="/customer/track" onClick={() => setMobileOpen(false)}>Track Order</Link>
+      <Link to="/customer/menu" className="x-ordernow x-full" onClick={() => setMobileOpen(false)}>ORDER NOW</Link>
+    </nav>}
     </header>
     <Outlet />
     {drawer && <CartDrawer close={() => setDrawer(false)} />}
-    <footer className="footer">
-      <div><div className="logo">🔥 SHOLA<em>PIZZA</em></div><p>{settings?.address || 'Shop 12, Main Boulevard, Gulshan-e-Iqbal, Karachi'}<br/>{settings?.phone || '0300-0000000'}</p><span className="socials"><a href="#" aria-label="Facebook">f</a><a href="#" aria-label="Instagram">◎</a><a href="#" aria-label="TikTok">♪</a></span></div>
-      <div><h4>Explore</h4><Link to="/customer/menu">Menu</Link><Link to="/customer/deals">Deals</Link><Link to="/customer/gallery">Gallery</Link><Link to="/customer/contact">Contact</Link></div>
-      <div><h4>Opening Hours</h4><p>{settings?.opening_hours || '12 PM – 2 AM'}<br/>Every day</p>
-      <h4>Policies</h4><details><summary>Privacy Policy</summary><p>We only collect your name, phone and address for your order. Your data is never sold.</p></details>
-      <details><summary>Terms</summary><p>Preparation starts after your order is confirmed. Delivery time depends on your area.</p></details>
-      <details><summary>Refund Policy</summary><p>For a wrong or poor order, contact us the same day for a replacement or refund.</p></details></div>
-      <Newsletter />
-    </footer>
+    <footer className="x-footer"><div className="x-wrap">
+      <div className="x-footgrid">
+        <div><Logo /><p>Stone-baked pizzas with a desi soul, fired fresh in Gulshan-e-Iqbal and delivered blazing hot across Karachi.</p><Socials /></div>
+        <div><h4>VISIT US</h4><p>{settings?.address || 'Shop 12, Main Boulevard, Gulshan-e-Iqbal, Karachi'}<br />{settings?.phone || '0300-0000000'}</p>
+          <nav className="x-footlinks">{links.map(([t, p]) => <Link key={p} to={p}>{t}</Link>)}<Link to="/customer/track">Track Order</Link><Link to="/customer/account">My Account</Link></nav></div>
+        <div><h4>WORKING HOURS</h4>
+          {[['Monday–Thursday', '12:00 PM–12:00 AM'], ['Friday–Saturday', '12:00 PM–2:00 AM'], ['Sunday', '1:00 PM–12:00 AM']].map(([d, h]) => <p className="x-hours" key={d}><span>{d}</span><i /><span>{h}</span></p>)}
+          <p className="x-open"><i />Open now</p></div>
+        <Newsletter />
+      </div>
+      <div className="x-footbottom"><span>© 2026 Shola Pizza, Karachi. Sample menu &amp; prices — order online, pay cash on delivery.</span>
+        <span className="x-policies">
+          <details><summary>Privacy Policy</summary><p>We only collect your name, phone and address for your order. Your data is never sold.</p></details>
+          <details><summary>Terms of Service</summary><p>Preparation starts after your order is confirmed. Delivery time depends on your area.</p></details>
+          <details><summary>Refund Policy</summary><p>For a wrong or poor order, contact us the same day for a replacement or refund.</p></details>
+        </span></div>
+    </div></footer>
   </div>
 }
-function Newsletter() { const [msg, setMsg] = useState(''); return <form onSubmit={async e => { e.preventDefault(); const email = new FormData(e.currentTarget).get('email'); if (supabase) await supabase.from('newsletter_subscribers').insert({ email }); setMsg('Subscribed. Thank you!') }}><h4>Newsletter</h4><input name="email" type="email" required placeholder="Your email" /><button className="btn small">Join</button>{msg && <p className="ok">{msg}</p>}</form> }
+function Newsletter() { const [msg, setMsg] = useState(''); return <form className="x-news" onSubmit={async e => { e.preventDefault(); const email = new FormData(e.currentTarget).get('email'); if (supabase) await supabase.from('newsletter_subscribers').insert({ email }); setMsg('Subscribed. Thank you!') }}>
+  <h4>HOT DEALS, FIRST</h4><p>Join the list and get new deals and secret menu drops before anyone else. No spam, only pizza.</p>
+  <div className="x-newsrow"><input name="email" type="email" required placeholder="Your email address" /><button type="submit">JOIN</button></div>{msg && <p className="ok">{msg}</p>}</form> }
 
 const Label = ({ children }: { children: string }) => <p className="label">{children}</p>
 const TOPPINGS: [string, number][] = [['Extra Cheese', 199], ['Extra Chicken', 249], ['Mushrooms', 149], ['Olives', 129], ['Jalapenos', 99], ['Extra Sauce', 79]]
@@ -94,85 +131,249 @@ function CartDrawer({ close }: { close: () => void }) {
   </aside></div>
 }
 
+const Head = ({ label, children }: { label: string; children: any }) => <div className="x-head"><p className="x-label">{label}</p><h2 className="x-h2">{children}</h2></div>
+const Stars = ({ n = 5 }: { n?: number }) => <span className="x-stars">{'★'.repeat(n)}{'☆'.repeat(5 - n)}</span>
+
 export function Home() {
-  const { menu, deals, content, reviews, settings } = useCtx()
-  const heroes = content.filter(c => c.type === 'hero'); const ticker = content.find(c => c.type === 'ticker')
-  const chefRows = content.filter(c => c.type === 'chef'); const chefs = chefRows.length ? chefRows : SAMPLE_CHEFS; const gallery = content.filter(c => c.type === 'gallery'); const blogRows = content.filter(c => c.type === 'blog'); const blog = blogRows.length ? blogRows : SAMPLE_BLOG
-  const [slide, setSlide] = useState(0); const [cat, setCat] = useState('Pizzas'); const [sel, setSel] = useState<MenuItem | null>(null); const [revIdx, setRevIdx] = useState(0)
-  const slides = heroes.length ? heroes : [
-    { id: 'x1', type: 'hero', title: 'SHOLA HOT. PIZZA PERFECT.', subtitle: 'Karachi · Hot & Fresh', body: 'Hand-tossed dough, smoky tikka, loaded cheese — delivered hot to your door.', image: '', active: true, sort_order: 1 },
-    { id: 'x2', type: 'hero', title: 'STONE BAKED. LOADED CHEESE.', subtitle: 'Fresh From The Oven', body: 'Real flame, blistered crust and cheese on every slice, baked to order.', image: '', active: true, sort_order: 2 },
-    { id: 'x3', type: 'hero', title: 'HOT DEALS. FREE DELIVERY.', subtitle: 'On Orders Over Rs. 2,500', body: 'Family Feast, Duo Deal and Solo Treat — big taste, honest prices.', image: '', active: true, sort_order: 3 }]
-  const hero = slides[slide % slides.length]
-  const cats = Array.from(new Set(menu.map(m => m.category)))
-  const catItems = menu.filter(m => m.category === cat)
-  const shownReviews = reviews.length ? reviews : SAMPLE_REVIEWS
-  const rev = shownReviews[revIdx % Math.max(1, shownReviews.length)]
-  const areas = settings?.delivery_areas?.map(a => a.name) || Object.keys(AREAS)
-  useEffect(() => { const t = setInterval(() => setSlide(v => v + 1), 4500); return () => clearInterval(t) }, [])
+  const { menu, content, reviews, add } = useCtx()
+  const [slide, setSlide] = useState(0); const [cat, setCat] = useState('Pizzas'); const [selName, setSelName] = useState('Chicken Tikka')
+  const [orderType, setOrderType] = useState('Delivery'); const [area, setArea] = useState('Gulshan-e-Iqbal')
+  const [iconicIdx, setIconicIdx] = useState(1); const [revQ, setRevQ] = useState(''); const [revSort, setRevSort] = useState('new'); const [helped, setHelped] = useState<Record<string, number>>({})
+  useEffect(() => { const t = setInterval(() => setSlide(v => (v + 1) % 3), 5000); return () => clearInterval(t) }, [])
+  const slides = [
+    { eyebrow: "KARACHI'S STONE-BAKED FAVOURITE", l1: 'TASTE THE FIRE,', l2: 'LOVE EVERY SLICE' },
+    { eyebrow: '24-Hour Fermented Dough', l1: 'Real Smoke.', l2: 'Real Shola.' },
+    { eyebrow: 'Hot Deals Every Day', l1: 'Family Feast', l2: 'From Rs. 3,499' }]
+  const s = slides[slide]
+  const img = (id: string) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=900&q=80`
+  const P = { tikka: img('photo-1565299624946-b28f40a0ae38'), cheesepull: img('photo-1574071318508-1cdbab80d002'), margherita: img('photo-1571407970349-bc81e7e96d47'), bbq: img('photo-1604382354936-07c5d9983bd3'), wings: img('photo-1608039755401-742074f0548d'), veggie: img('photo-1511689660979-10d2b1aada49'), oven: img('photo-1513104890138-7c749659a591'), pepperoni: img('photo-1628840042765-356cda07504e'), special: img('photo-1593560708920-61dd98c46a4e') }
+  const find = (name: string, price: number, image: string, description = ''): MenuItem => menu.find(m => m.name === name) || { id: name, name, description, price, category: 'Pizzas', image, available: true }
+  const iconic = [
+    { item: find('Shola Special', 1499, P.special, 'Our signature — tikka, fajita, olives, jalapenos and double cheese.'), badge: 'Spicy Fire', old: 1699, desc: 'Our signature — tikka, fajita, olives, jalapenos and double cheese.' },
+    { item: find('Chicken Tikka', 1199, P.tikka, 'Smoky tikka chicken, onions, green chillies, mozzarella.'), badge: 'Bestseller', old: 1399, desc: 'Smoky tikka chicken, onions, green chillies, mozzarella.' },
+    { item: find('BBQ Chicken', 1249, P.bbq, 'Char-grilled BBQ chicken, red onions, smoky sauce.'), badge: '', old: 0, desc: 'Char-grilled BBQ chicken, red onions, smoky sauce.' }]
+  const order3 = [iconic[(iconicIdx + 2) % 3], iconic[iconicIdx % 3], iconic[(iconicIdx + 1) % 3]]
+  const explore: Record<string, { name: string; desc: string; price: number; image: string }[]> = {
+    Pizzas: [
+      { name: 'Chicken Tikka', desc: 'Smoky tikka chicken, onions, green chillies, mozzarella.', price: 1199, image: P.tikka },
+      { name: 'BBQ Chicken', desc: 'Char-grilled BBQ chicken, red onions, smoky sauce.', price: 1249, image: P.bbq },
+      { name: 'Pepperoni Blast', desc: 'Double pepperoni, mozzarella, oregano dust.', price: 1399, image: P.pepperoni },
+      { name: 'Classic Margherita', desc: 'San Marzano tomato, fresh mozzarella, basil.', price: 899, image: P.margherita },
+      { name: 'Veggie Supreme', desc: 'Mushrooms, olives, capsicum, sweet corn, onions.', price: 1049, image: P.veggie },
+      { name: 'Shola Special', desc: 'Tikka, fajita, olives, jalapenos, double cheese.', price: 1499, image: P.special }],
+    Sides: [
+      { name: 'Garlic Bread', desc: 'Buttery garlic bread with herbs.', price: 349, image: img('photo-1573140247632-f8fd74997d5c') },
+      { name: 'Chicken Wings', desc: '6 wings, smoky BBQ glaze.', price: 549, image: P.wings },
+      { name: 'Loaded Fries', desc: 'Cheese sauce, chicken chunks, jalapenos.', price: 499, image: img('photo-1573080496219-bb080dd4f877') }],
+    Pastas: [
+      { name: 'Chicken Alfredo Pasta', desc: 'Creamy white sauce, grilled chicken, parmesan.', price: 999, image: img('photo-1621996346565-e3dbc646d9a9') },
+      { name: 'Spicy Tikka Pasta', desc: 'Tikka chicken tossed in spicy creamy sauce.', price: 1049, image: img('photo-1563379926898-05f4575a45d8') }],
+    Deals: [
+      { name: 'Duo Deal', desc: '2 Medium pizzas + loaded fries.', price: 2199, image: P.cheesepull },
+      { name: 'Family Feast', desc: '2 Large pizzas + garlic bread + 1.5L drink.', price: 3499, image: P.oven },
+      { name: 'Lunch Rush', desc: '1 Small pizza + drink, 12–4 PM.', price: 799, image: P.margherita }] }
+  const sel = explore[cat].find(x => x.name === selName) || explore[cat][0]
+  const chefs = [
+    { name: 'Chef Bilal Ahmed', role: 'Head Pizza Chef', image: img('photo-1577219491135-ce391730fb2c') },
+    { name: 'Chef Areeba Khan', role: 'Dough & Fermentation', image: img('photo-1595475207225-428b62bda831') },
+    { name: 'Chef Daniyal Sheikh', role: 'Grill & Tikka Specialist', image: img('photo-1583394293214-28ded15ee548') },
+    { name: 'Chef Mahnoor Fatima', role: 'Pastas & Sides', image: img('photo-1607631568010-a87245c0daf8') }]
+  const shownReviews = (reviews.length ? reviews : SAMPLE_REVIEWS)
+    .filter(r => (r.customer_name + r.body + (r.headline || '')).toLowerCase().includes(revQ.toLowerCase()))
+    .sort((a, b) => revSort === 'high' ? b.rating - a.rating : revSort === 'low' ? a.rating - b.rating : revSort === 'helpful' ? (helped[b.id]||0) - (helped[a.id]||0) : +new Date(b.created_at) - +new Date(a.created_at))
+  const allReviews = reviews.length ? reviews : SAMPLE_REVIEWS
+  const deals3 = [
+    { name: 'Duo Deal', tag: 'Save Rs. 700', old: 2899, price: 2199, desc: '2 Medium pizzas + loaded fries — perfect for two.', image: P.cheesepull },
+    { name: 'Family Feast', tag: 'Most Popular', old: 4599, price: 3499, desc: '2 Large pizzas + garlic bread + 1.5L drink for the whole family.', image: P.oven },
+    { name: 'Lunch Rush', tag: '12–4 PM', old: 1099, price: 799, desc: '1 Small pizza + drink, every day from 12 to 4.', image: P.margherita }]
+  const galleryPics = [P.tikka, P.wings, P.cheesepull, P.bbq, P.margherita]
   return <main>
-    <section className="hero"><div className="herogrid">
-      {(gallery.length ? gallery.slice(0, 6).map(g => g.image) : GALLERY).slice(0, 3).map((g, i) => <img key={'l'+i} className={'heroimg hi'+i} src={g} alt="Shola Pizza" />)}
-      <div className="herocentre"><Label>{hero.subtitle}</Label><h1>{hero.title}</h1><p>{hero.body}</p>
-      <div className="row center"><Link className="btn big" to="/customer/menu">Explore Now</Link></div>
-      <div className="dots">{slides.map((h, i) => <button key={h.id} className={i === slide % slides.length ? 'on' : ''} onClick={() => setSlide(i)} aria-label={'Slide ' + (i + 1)} />)}</div></div>
-      {(gallery.length ? gallery.slice(0, 6).map(g => g.image) : GALLERY).slice(3, 6).map((g, i) => <img key={'r'+i} className={'heroimg hi'+(i+3)} src={g} alt="Shola Pizza" />)}
-      </div></section>
-    <div className="ticker"><div className="tickertrack">{[0,1].map(k => <span className="tickerchunk" key={k}>{['Order Online','Hot Deals','Free Delivery','Order Online','Hot Deals','Free Delivery'].map((t,i) => <span className="tickeritem" key={i}><img src={GALLERY[i % GALLERY.length]} alt="" />{t}</span>)}</span>)}</div></div>
-    <section className="section center whatwedo"><Label>What We Do</Label>
-      <h2 className="bigline">We bake <img className="inlinephoto" src={GALLERY[0]} alt="" /> fresh dough, fire it <img className="inlinephoto" src={GALLERY[1]} alt="" /> hot &amp; deliver <span>fast.</span></h2>
-      <Link className="playbtn" to="/customer/gallery" aria-label="Watch our story">▶</Link>
-      <div className="grid4">{[['➤','Free Delivery', 'On orders over Rs. 2,500'], ['✚','100% Safe', 'Sealed, hygienic packing'], ['♨','Professional Chefs', 'Trained pizza makers'], ['✦','Perfect Baking', 'Stone-baked every time']].map(([ic,t, d]) => <div className="feature iconfeature" key={t}><div className="featureicon">{ic}</div><h3>{t}</h3><p>{d}</p></div>)}</div></section>
-    <section className="section alt center"><Label>Our Iconic Pizzas</Label><h2>Most loved <span>at Shola</span></h2>
-      <div className="carousel">{menu.filter(m => m.category === 'Pizzas').slice(0, 3).map(i => <ItemCard key={i.id} item={i} />)}</div>
-      <Link className="btn" to="/customer/menu">View More</Link></section>
-    <section className="section"><Label>Explore Our Menu</Label><h2>Explore <span>the menu</span></h2>
-      <div className="row wrap">{cats.map(c => <button key={c} className={'tab' + (cat === c ? ' active' : '')} onClick={() => { setCat(c); setSel(null) }}>{c}</button>)}</div>
-      <div className="menulist"><div>{catItems.map(m => <div className="menurow" key={m.id} onClick={() => setSel(m)}><div><strong>{m.name}</strong><p>{m.description}</p></div><span className="leader" /><strong>{rs(m.price)}</strong></div>)}</div>
-      <div className="selecteditem">{(sel || catItems[0]) && <><img className="bigphoto" src={(sel || catItems[0]).image} alt={(sel || catItems[0]).name} /><ItemCard item={sel || catItems[0]} /></>}</div></div></section>
-    <section className="section"><div className="band"><Label>Order Now</Label><h2>Delivery or Pickup?</h2>
-      <div className="row center wrap"><select id="home-area">{areas.map(a => <option key={a}>{a}</option>)}</select><Link className="btn big ghost" to="/customer/menu">Order from Menu</Link></div></div></section>
-    <section className="section alt center"><Label>Meet Our Chefs</Label><h2>Meet the <span>masters</span></h2>
-      <div className="grid4">{chefs.slice(0, 4).map(c => <article className="card" key={c.id}><div className="imgwrap"><img src={c.image} alt={c.title} /></div><h3>{c.title}</h3><p className="label">{c.subtitle}</p><p>{c.body}</p></article>)}</div></section>
-    <section className="section slate"><div className="slategrid"><div><Label>Why Shola</Label><h2>Fire in <span>every bite</span></h2>
-      <div className="grid3">{[['♨ Stone Baked', 'Real flame flavour'], ['◐ Loaded Cheese', 'Loaded on every slice'], ['◷ 35 Min Delivery', 'Hot at your door'], ['✦ Great Value', 'Deals every day']].map(([t, d]) => <div className="feature" key={t}><h3>{t}</h3><p>{d}</p></div>)}</div>
-      <Link className="btn big" to="/customer/menu">View Our Menu</Link></div>
-      <img src={gallery[0]?.image || GALLERY[0]} alt="Shola Pizza" /></div></section>
-    <section className="section"><div className="menulist"><div className="gallerycollage">{(gallery.length ? gallery.slice(0, 5).map(g => ({ src: g.image, alt: g.title })) : GALLERY.slice(0, 5).map(src => ({ src, alt: 'Shola Pizza' }))).map((g, i) => <img key={i} className={i === 2 ? 'tall' : ''} src={g.src} alt={g.alt} />)}</div>
-      <div><Label>Gallery</Label><h2>Fresh from <span>the oven</span></h2><p>Every pizza is made fresh to order. What you see is what you get.</p><Link className="btn" to="/customer/gallery">Full Gallery</Link></div></div></section>
-    <section className="section alt center"><Label>Customer Reviews</Label><h2>Karachi <span>loves Shola</span></h2>
-      {rev ? <div className="feature reviewcard"><p className="stars">{'★'.repeat(rev.rating)}{'☆'.repeat(5 - rev.rating)}</p><p>“{rev.body}”</p><strong>{rev.customer_name}</strong>{!reviews.length && <p className="note">Sample review</p>}
-        <div className="row center"><button className="revnav" aria-label="Previous review" onClick={() => setRevIdx(revIdx - 1)}>←</button><button className="revnav" aria-label="Next review" onClick={() => setRevIdx(revIdx + 1)}>→</button></div></div>
-      : null}</section>
-    <section className="section"><Label>Food Blog</Label><h2>From our <span>kitchen</span></h2>
-      <div className="grid2">{blog.slice(0, 2).map(c => <article className="card dealbanner" key={c.id}><img src={c.image} alt={c.title} /><div><p className="label">{c.subtitle}</p><h3>{c.title}</h3><p>{c.body}</p></div></article>)}</div></section>
-    <section className="section alt center"><Label>Most Popular Deals</Label><h2>Deals that <span>save more</span></h2>
-      <div className="grid3">{deals.slice(0, 3).map(d => <article className="card dealbanner" key={d.id}><img src={d.image} alt={d.name} /><div><h3>{d.name}</h3><p>{d.description}</p><strong>{rs(d.price)}</strong></div></article>)}</div>
-      <Link className="btn" to="/customer/deals">View All Deals</Link></section>
+    <section className="x-hero"><div className="x-wrap x-herogrid">
+      <div className="x-collage x-col-l">
+        <img className="x-h36 x-tilt-l" src={P.tikka} alt="Chicken Tikka pizza" /><span />
+        <img className="x-wide x-h44" src={P.cheesepull} alt="Cheese pull pizza" />
+        <img className="x-h36 x-tilt-r" src={P.margherita} alt="Margherita pizza" /><span />
+      </div>
+      <div className="x-herocentre">
+        <p className="x-label">{s.eyebrow}</p>
+        <h1 className="x-h1"><span className="x-white">{s.l1}</span><span className="x-bright">{s.l2}</span></h1>
+        <p className="x-heropara">Hand-stretched dough, charcoal-grilled tikka and a stone oven that never cools — delivered hot across Karachi.</p>
+        <div className="x-herobtns"><Link className="x-btn" to="/customer/menu">EXPLORE NOW <span>→</span></Link><Link className="x-btn x-outline" to="/customer/deals">HOT DEALS</Link></div>
+        <div className="x-dots">{slides.map((_, i) => <button key={i} className={i === slide ? 'on' : ''} onClick={() => setSlide(i)} aria-label={'Slide ' + (i + 1)} />)}</div>
+      </div>
+      <div className="x-collage x-col-r">
+        <img className="x-wide x-h44" src={P.bbq} alt="BBQ Chicken pizza" />
+        <img className="x-h36 x-tilt-r" src={P.wings} alt="Chicken wings" />
+        <img className="x-h36 x-tilt-l" src={P.veggie} alt="Veggie pizza" />
+      </div>
+      <div className="x-heromobile"><img src={P.tikka} alt="Chicken Tikka pizza" /><img src={P.cheesepull} alt="Cheese pull pizza" /><img src={P.margherita} alt="Margherita pizza" /></div>
+    </div></section>
+
+    <div className="x-ticker"><div className="x-tickertrack">{[0, 1].map(k => <span className="x-tickerchunk" key={k}>
+      {['ORDER ONLINE', 'HOT DEALS', 'FREE DELIVERY OVER RS. 2,500', 'STONE-BAKED FRESH', 'OPEN TILL LATE'].map((t, i) =>
+        <span className="x-tickeritem" key={i}>{t}<img src={galleryPics[i % galleryPics.length]} alt="" /></span>)}
+    </span>)}</div></div>
+
+    <section className="x-section"><div className="x-wrap x-center">
+      <p className="x-label">What We Do</p>
+      <h2 className="x-bigline">WE FIRE <img className="x-pill" src={P.oven} alt="" /> STONE-BAKED PIZZAS WITH DESI SOUL <img className="x-pill" src={P.tikka} alt="" /> AND DELIVER THEM BLAZING HOT <img className="x-pill" src={P.cheesepull} alt="" /> TO YOUR DOOR.</h2>
+      <Link className="x-play" to="/customer/gallery" aria-label="Watch our story"><span className="x-playcircle">▶</span><span className="x-playlabel"><span>WATCH</span><span>OUR STORY</span></span></Link>
+      <div className="x-grid4 x-stagger">
+        {[['M3 7h11v10H3zM14 10h4l3 3v4h-7zM7 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'Free Delivery', 'Free on orders over Rs. 2,500 within our delivery areas.'],
+          ['M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6l7-3zm-3 9l2 2 4-4', '100% Safe', 'Sealed boxes, hygienic kitchen, contactless drop-off.'],
+          ['M7 13a5 5 0 1 1 3-9.4A5 5 0 0 1 17 8a5 5 0 0 1-3 5v7H7v-7z', 'Professional Chefs', 'A trained pizza team that ferments, stretches and fires by hand.'],
+          ['M12 3c1 3-1 4.5-2.2 6C8.6 10.4 8 11.6 8 13a4 4 0 0 0 8 0c0-1-.4-1.9-1-2.8-.3 1-.9 1.7-1.8 2.1C13.7 9.6 14.5 6 12 3z', 'Perfect Baking', 'Stone oven at full flame for a blistered, airy crust every time.']]
+          .map(([d, t, text]) => <div className="x-feature" key={t}><span className="x-ficon"><Ico d={d} size={26} /></span><h3>{t}</h3><p>{text}</p></div>)}
+      </div>
+    </div></section>
+
+    <section className="x-section x-alt"><div className="x-wrap x-center">
+      <Head label="Shola Signatures">Our Iconic Pizzas</Head>
+      <div className="x-carousel">
+        <button className="x-arrow" aria-label="Previous" onClick={() => setIconicIdx((iconicIdx + 2) % 3)}>←</button>
+        <div className="x-iconicgrid">{order3.map((c, i) => <article className={'x-iconic' + (i === 1 ? ' centre' : ' side')} key={c.item.name}>
+          {c.badge && <span className="x-badge2">{c.badge}</span>}
+          <img src={c.item.image} alt={c.item.name} />
+          <h3>{c.item.name}</h3><Stars /><p>{c.desc}</p>
+          <p className="x-price">{c.old > 0 && <s>{rs(c.old)}</s>}{rs(c.item.price)}</p>
+          <button className="x-btn x-full" onClick={() => add(c.item, 'Medium')}>ADD TO CART</button>
+        </article>)}</div>
+        <button className="x-arrow" aria-label="Next" onClick={() => setIconicIdx((iconicIdx + 1) % 3)}>→</button>
+      </div>
+      <Link className="x-btn" to="/customer/menu">VIEW MORE</Link>
+    </div></section>
+
+    <section className="x-section"><div className="x-wrap">
+      <Head label="Fresh From The Oven">Explore Our Menu</Head>
+      <div className="x-tabs">{Object.keys(explore).map(c => <button key={c} className={cat === c ? 'on' : ''} onClick={() => { setCat(c); setSelName(explore[c][0].name) }}>{c}</button>)}</div>
+      <div className="x-explore">
+        <div>{explore[cat].map(m => <div className={'x-menurow' + (sel.name === m.name ? ' on' : '')} key={m.name} onClick={() => setSelName(m.name)}>
+          <div><strong>{m.name}</strong><p>{m.desc}</p></div><span className="x-leader" /><span className="x-rowprice">{rs(m.price)}</span>
+          <button className="x-addsmall" onClick={e => { e.stopPropagation(); add(find(m.name, m.price, m.image, m.desc), 'Medium') }}>ADD TO CART</button>
+        </div>)}</div>
+        <div className="x-selphoto"><img src={sel.image} alt={sel.name} /><div className="x-seloverlay">
+          <h3>{sel.name}</h3><p>{sel.desc}</p><div className="x-rowbetween"><span className="x-price">{rs(sel.price)}</span><Stars /></div>
+        </div></div>
+      </div>
+    </div></section>
+
+    <section className="x-orderband"><div className="x-wrap x-ordergrid">
+      <div>
+        <p className="x-label x-label-light">Hungry?</p><h2 className="x-h2">Order Now</h2>
+        <p className="x-bandtext">Hot at your door in about 35–45 minutes, or ready for pickup in 20.</p>
+      </div>
+      <div className="x-ordercontrols">
+        <p className="x-label x-label-light">DELIVERY OR PICKUP</p><div className="x-toggle">{['Delivery', 'Pickup'].map(t => <button key={t} className={orderType === t ? 'on' : ''} onClick={() => setOrderType(t)}>{t}</button>)}</div>
+        {orderType === 'Delivery' && <label className="x-area">YOUR AREA
+          <select value={area} onChange={e => setArea(e.target.value)}>
+            <option value="Gulshan-e-Iqbal">Gulshan-e-Iqbal — Rs. 150</option>
+            <option value="Gulistan-e-Johar">Gulistan-e-Johar — Rs. 200</option>
+            <option value="PECHS">PECHS — Rs. 250</option>
+            <option value="North Nazimabad">North Nazimabad — Rs. 250</option>
+            <option value="Clifton/DHA">Clifton/DHA — Rs. 350</option>
+          </select></label>}
+        <div><Link className="x-btn x-black" to="/customer/menu">SEE MENU</Link></div>
+      </div>
+    </div></section>
+
+    <section className="x-section"><div className="x-wrap x-center">
+      <Head label="The Fire Keepers">Meet Our Chefs</Head>
+      <div className="x-grid4 x-stagger2">{chefs.map(c => <article className="x-chef" key={c.name}>
+        <img src={c.image} alt={c.name} /><h3>{c.name}</h3><p className="x-label">{c.role}</p></article>)}</div>
+    </div></section>
+
+    <section className="x-section x-slate"><div className="x-wrap x-slategrid">
+      <div>
+        <p className="x-label">Why Shola</p>
+        <h2 className="x-h2 x-left">BAKED ON STONE.<br />BUILT ON FIRE.</h2>
+        <div className="x-whygrid">
+          {[['M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', '35-Minute Delivery', 'Hot at your door, or the next one is on us to make right.'],
+            ['M12 3c1 3-1 4.5-2.2 6C8.6 10.4 8 11.6 8 13a4 4 0 0 0 8 0c0-1-.4-1.9-1-2.8-.3 1-.9 1.7-1.8 2.1C13.7 9.6 14.5 6 12 3z', 'Stone Oven Full Flame', 'Real fire, real smoke, blistered crust in every bake.'],
+            ['M12 21c-4 0-7-3-7-8V5h8c5 0 6 3 6 8 0 5-3 8-7 8zM5 21c0-6 4-10 9-12', 'Fresh Never Frozen', 'Dough proofed daily, toppings cut fresh every morning.'],
+            ['M12 2v20M17 6.5c-.8-1.2-2.6-2-5-2-3 0-5 1.3-5 3.2 0 4.6 10 2.4 10 6.6 0 1.9-2.2 3.2-5 3.2-2.6 0-4.5-1-5.3-2.4', 'Honest Karachi Prices', 'Big taste, fair prices, deals that actually save you money.']]
+            .map(([d, t, text]) => <div className="x-why" key={t}><span className="x-ficon"><Ico d={d} size={24} /></span><h3>{t}</h3><p>{text}</p></div>)}
+        </div>
+        <Link className="x-btn" to="/customer/menu">VIEW OUR MENU</Link>
+      </div>
+      <img className="x-slatephoto" src={P.oven} alt="Stone oven pizza" />
+    </div></section>
+
+    <section className="x-section"><div className="x-wrap x-gallerygrid">
+      <div>
+        <p className="x-label">From Our Kitchen</p>
+        <h2 className="x-h2 x-left">FIRE, CHEESE<br />&amp; HAPPY FACES</h2>
+        <p>Every plate that leaves our kitchen is photographed by hunger first — fire, cheese and happy faces, straight from our stone oven.</p>
+        <Link className="x-btn" to="/customer/gallery">VIEW GALLERY</Link>
+      </div>
+      <div className="x-mosaic">{galleryPics.map((g, i) => <img key={i} className={i === 2 ? 'tall' : ''} src={g} alt="Shola Pizza gallery" />)}</div>
+    </div></section>
+
+    <section className="x-section x-alt"><div className="x-wrap">
+      <Head label="Karachi Says">Customer Reviews</Head>
+      <div className="x-revsummary">
+        <div className="x-revleft"><p className="x-revavg">4.8</p><Stars /><p>{allReviews.length} reviews</p></div>
+        <div className="x-revbars">
+          {[5, 4, 3, 2, 1].map(n => { const c = allReviews.filter(r => r.rating === n).length; const pct = allReviews.length ? Math.round(c / allReviews.length * 100) : 0
+            return <div className="x-bar-row" key={n}><span>{n}★</span><span className="x-bar"><i style={{ width: pct + '%' }} /></span><span>{c}</span></div> })}
+        </div>
+      </div>
+      <div className="x-revtools">
+        <input placeholder="Search reviews — tikka, delivery, crust…" value={revQ} onChange={e => setRevQ(e.target.value)} />
+        <select value={revSort} onChange={e => setRevSort(e.target.value)}>
+          <option value="new">Most recent</option><option value="high">Highest rated</option><option value="low">Lowest rated</option><option value="helpful">Most helpful</option>
+        </select>
+      </div>
+      <div className="x-revcards">{shownReviews.map(r => <article className="x-review" key={r.id}>
+        <Stars n={r.rating} />{r.headline && <h3>{r.headline}</h3>}<p>{r.body}</p>
+        <div className="x-rowbetween"><strong>{r.customer_name}</strong>
+        <button className="x-helpful" onClick={() => setHelped(h => ({ ...h, [r.id]: (h[r.id] || 0) + 1 }))}>HELPFUL{helped[r.id] ? ' (' + helped[r.id] + ')' : ''}</button></div>
+      </article>)}{!shownReviews.length && <p className="empty">No reviews found.</p>}</div>
+    </div></section>
+
+    <section className="x-section"><div className="x-wrap">
+      <Head label="From The Shola Journal">Food Blog</Head>
+      <div className="x-bloggrid">
+        {[{ date: 'December 18, 2026', title: 'Why our dough rests for 24 hours', body: 'Slow fermentation is the secret behind our light, blistered crust. Here is what happens in those 24 hours.', image: P.oven },
+          { date: 'December 10, 2026', title: "Chicken Tikka pizza: Karachi's own classic", body: 'Smoky tikka, green chillies and loaded cheese — how Karachi made this pizza its own.', image: P.tikka }]
+          .map(b => <article className="x-blog" key={b.title}><img src={b.image} alt={b.title} />
+            <div><p className="x-label">{b.date}</p><h3>{b.title}</h3><p>{b.body}</p><Link className="x-readmore" to="/customer/blog">READ MORE →</Link></div></article>)}
+      </div>
+    </div></section>
+
+    <section className="x-section x-alt"><div className="x-wrap x-center">
+      <Head label="Save Big, Eat Bigger">Most Popular Deals</Head>
+      <div className="x-grid3">{deals3.map(d => <article className="x-deal" key={d.name}>
+        <img src={d.image} alt={d.name} /><span className="x-dealtag">{d.tag}</span>
+        <div className="x-dealbody"><h3>{d.name}</h3><p>{d.desc}</p>
+          <p className="x-price"><s>{rs(d.old)}</s>{rs(d.price)}</p>
+          <button className="x-btn x-full" onClick={() => add(find(d.name, d.price, d.image, d.desc), 'Medium')}>ADD DEAL</button>
+        </div></article>)}</div>
+      <Link className="x-btn" to="/customer/deals">VIEW ALL DEALS</Link>
+    </div></section>
   </main>
 }
 
 export function Menu() {
   const { menu } = useCtx(); const cats = ['All', ...Array.from(new Set(menu.map(m => m.category)))]; const [cat, setCat] = useState('All'); const [q, setQ] = useState(new URLSearchParams(location.search).get('q') || '')
   const list = menu.filter(m => (cat === 'All' || m.category === cat) && m.name.toLowerCase().includes(q.toLowerCase()))
-  return <main className="section"><Label>Explore Our Menu</Label><h2>Pick your <span>favourite</span></h2>
+  return <main className="section"><Label>Fresh From The Oven</Label><h2>Explore Our <span>Menu</span></h2>
     <div className="row wrap">{cats.map(c => <button key={c} className={'tab' + (cat===c?' active':'')} onClick={() => setCat(c)}>{c}</button>)}<input placeholder="Search pizza..." value={q} onChange={e => setQ(e.target.value)} /></div>
     {list.length ? <div className="grid3">{list.map(i => <ItemCard key={i.id} item={i} />)}</div> : <p className="empty">No items found.</p>}</main>
 }
 export function Deals() { const { deals } = useCtx(); return <main className="section"><Label>Hot Deals</Label><h2>Save big, <span>eat bigger</span></h2><div className="grid3">{deals.map(d => <article className="card" key={d.id}><div className="imgwrap"><img src={d.image} alt={d.name} /></div><h3>{d.name}</h3><p>{d.description}</p><strong>{rs(d.price)}</strong><Link className="btn" to="/customer/menu">Order Now</Link></article>)}</div><p className="note">Apply your promo code in the cart — the discount is checked there.</p></main> }
-export function Gallery() { const { content } = useCtx(); const pics = content.filter(c => c.type === 'gallery'); return <main className="section"><Label>Gallery</Label><h2>Fresh from <span>the oven</span></h2><div className="gallery">{pics.length ? pics.map(c => <img key={c.id} src={c.image} alt={c.title} loading="lazy" />) : GALLERY.map((g,i) => <img key={i} src={g} alt="Shola Pizza gallery" loading="lazy" />)}</div></main> }
-export function Chefs() { const { content } = useCtx(); const chefs = content.filter(c => c.type === 'chef'); return <main className="section"><Label>Meet Our Chefs</Label><h2>Meet the <span>masters</span></h2><div className="grid4">{chefs.map(c => <article className="card" key={c.id}><div className="imgwrap"><img src={c.image} alt={c.title} /></div><h3>{c.title}</h3><p className="label">{c.subtitle}</p><p>{c.body}</p></article>)}</div></main> }
-export function Blog() { const { content } = useCtx(); const posts = content.filter(c => c.type === 'blog'); return <main className="section"><Label>Food Blog</Label><h2>From our <span>kitchen</span></h2><div className="grid3">{posts.map(c => <article className="card" key={c.id}><div className="imgwrap"><img src={c.image} alt={c.title} /></div><p className="label">{c.subtitle}</p><h3>{c.title}</h3><p>{c.body}</p></article>)}</div></main> }
+export function Gallery() { const { content } = useCtx(); const pics = content.filter(c => c.type === 'gallery'); return <main className="section"><Label>From Our Kitchen</Label><h2>Fire, Cheese <span>&amp; Happy Faces</span></h2><div className="gallery">{pics.length ? pics.map(c => <img key={c.id} src={c.image} alt={c.title} loading="lazy" />) : GALLERY.map((g,i) => <img key={i} src={g} alt="Shola Pizza gallery" loading="lazy" />)}</div></main> }
+export function Chefs() { const { content } = useCtx(); const chefs = content.filter(c => c.type === 'chef').length ? content.filter(c => c.type === 'chef') : SAMPLE_CHEFS; return <main className="section"><Label>The Fire Keepers</Label><h2>Meet Our <span>Chefs</span></h2><div className="grid4">{chefs.map(c => <article className="card" key={c.id}><div className="imgwrap"><img src={c.image} alt={c.title} /></div><h3>{c.title}</h3><p className="label">{c.subtitle}</p><p>{c.body}</p></article>)}</div></main> }
+export function Blog() { const { content } = useCtx(); const posts = content.filter(c => c.type === 'blog').length ? content.filter(c => c.type === 'blog') : SAMPLE_BLOG; return <main className="section"><Label>From The Shola Journal</Label><h2>Food <span>Blog</span></h2><div className="grid3">{posts.map(c => <article className="card" key={c.id}><div className="imgwrap"><img src={c.image} alt={c.title} /></div><p className="label">{c.subtitle}</p><h3>{c.title}</h3><p>{c.body}</p></article>)}</div></main> }
 export function ReviewsPage() { const { reviews: realReviews } = useCtx(); const reviews = realReviews.length ? realReviews : SAMPLE_REVIEWS; const avg = (reviews.reduce((s,r) => s+r.rating,0)/reviews.length).toFixed(1)
   return <main className="section"><Label>Customer Reviews</Label><h2>{avg} ★ <span>average rating</span></h2><div className="grid3">{reviews.map(r => <div className="feature" key={r.id}><p className="stars">{'★'.repeat(r.rating)}{'☆'.repeat(5-r.rating)}</p><strong>{r.headline}</strong><p>“{r.body}”</p><strong>{r.customer_name}</strong>{r.reply && <p><b>Shop reply:</b> {r.reply}</p>}</div>)}</div>{!realReviews.length && <p className="note">Sample reviews shown until customer reviews are published.</p>}</main> }
 export function Notifications() { const [phone, setPhone] = useState(localStorage.getItem('shola-phone') || ''); const [list, setList] = useState<Notif[]>([]); const [msg, setMsg] = useState('')
-  const load = async () => { localStorage.setItem('shola-phone', phone); if (!supabase) { setMsg('Updates ke liye Supabase needs to be connected.'); return }
+  const load = async () => { localStorage.setItem('shola-phone', phone); if (!supabase) { setMsg('Supabase needs to be connected for order updates.'); return }
     const { data } = await supabase.rpc('my_notifications', { p_phone: phone.trim() })
     setList((data || []) as Notif[]); setMsg(data?.length ? '' : 'No updates found for this phone.')
     if (data?.length) await supabase.rpc('mark_notifications_read', { p_phone: phone.trim() }) }
-  return <main className="section narrow"><Label>Order Updates</Label><h2>Tumhari <span>notifications</span></h2>
+  return <main className="section narrow"><Label>Order Updates</Label><h2>Your <span>notifications</span></h2>
     <div className="row"><input placeholder="Your phone number (used for the order)" value={phone} onChange={e => setPhone(e.target.value)} /><button className="btn" onClick={load}>View Updates</button></div>
-    {msg && <p className="note">{msg}</p>}{list.map(n => <div className="feature" key={n.id}><strong>{n.title}</strong><p>{n.body}</p><p className="note">{fmtDate(n.created_at)}{n.is_read ? '' : ' · Naya'}</p></div>)}</main> }
+    {msg && <p className="note">{msg}</p>}{list.map(n => <div className="feature" key={n.id}><strong>{n.title}</strong><p>{n.body}</p><p className="note">{fmtDate(n.created_at)}{n.is_read ? '' : ' · New'}</p></div>)}</main> }
 export function Contact() {
   const [msg, setMsg] = useState('')
   return <main className="section narrow"><Label>Contact</Label><h2>Talk to <span>Shola</span></h2><p>Shop 12, Main Boulevard, Gulshan-e-Iqbal, Karachi · 0300-0000000 · 12 PM – 2 AM</p>
@@ -212,7 +413,7 @@ export function Checkout() {
   return <main className="section narrow"><Label>Checkout</Label><h2>Almost <span>there</span></h2>
     <form className="form" onSubmit={async e => { e.preventDefault(); setBusy(true); const f = new FormData(e.currentTarget); const area = String(f.get('area')); const t = totals(cart, area, promo, Number(localStorage.getItem('shola-promo-percent') || 0))
       const order: Order = { id: 'SP-' + Math.floor(1000 + Math.random()*9000), customer: String(f.get('name')), phone: String(f.get('phone')), address: String(f.get('address')) + ', ' + area, total: t.total, status: 'Received', payment: String(f.get('payment')), created_at: new Date().toISOString(), items: cart.map(l => `${l.qty}× ${l.item.name} (${l.size})`).join(', ') }
-      if (supabase) { const { error } = await supabase.from('orders').insert({ order_number: order.id, customer_name: order.customer, phone: order.phone, address: order.address, items: order.items, total: order.total, payment_method: order.payment, status: 'Received', email: String(f.get('email') || ''), order_type: String(f.get('order_type') || 'Delivery'), subtotal: t.sub, discount: t.discount, delivery_charge: t.delivery, payment_status: 'Pending' }); if (error) { alert('Order save nahi hua: ' + error.message); setBusy(false); return }
+      if (supabase) { const { error } = await supabase.from('orders').insert({ order_number: order.id, customer_name: order.customer, phone: order.phone, address: order.address, items: order.items, total: order.total, payment_method: order.payment, status: 'Received', email: String(f.get('email') || ''), order_type: String(f.get('order_type') || 'Delivery'), subtotal: t.sub, discount: t.discount, delivery_charge: t.delivery, payment_status: 'Pending' }); if (error) { alert('Order could not be saved: ' + error.message); setBusy(false); return }
         notify(order.phone, order.id, 'Order received 🎉', `Order ${order.id} has been received. Total ${rs(order.total)}.`) }
       saveOrder(order); clear(); setDone(order) }}>
       <input name="name" required placeholder="Full name" /><input name="phone" required placeholder="Phone (03xx-xxxxxxx)" /><input name="email" type="email" placeholder="Email (optional)" /><input name="address" required placeholder="Full address" />
@@ -277,7 +478,7 @@ export function ForgotPassword() {
     <form className="form" onSubmit={async e => { e.preventDefault(); if (!supabase) return; const email = String(new FormData(e.currentTarget).get('email'))
       const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/customer/login' })
       setMsg(error ? error.message : 'Reset link sent to your email (once the email service is connected). Check your inbox.') }}>
-      <input name="email" type="email" required placeholder="Your email" /><button className="btn big">Reset Link Bhejo</button>{msg && <p className="ok">{msg}</p>}</form></main>
+      <input name="email" type="email" required placeholder="Your email address" /><button className="btn big">Send Reset Link</button>{msg && <p className="ok">{msg}</p>}</form></main>
 }
 export function Account() {
   const { menu, add } = useCtx(); const nav = useNavigate()

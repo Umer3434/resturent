@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { Account, Blog, Cart, Checkout, Chefs, ForgotPassword, Login, Signup, Contact, CustomerLayout, Deals, Gallery, Home, Menu, Notifications, ReviewsPage, Track } from './customer'
-import { AdminActivity, AdminContent, AdminCustomers, AdminDeals, AdminLayout, AdminMenu, AdminOrders, AdminReports, AdminReviews, AdminSettings, AdminTeam, Dashboard } from './admin'
+import { AdminActivity, AdminContent, AdminMyActivity, AdminNotifications, AdminSecurity, AdminCustomers, AdminDeals, AdminLayout, AdminMenu, AdminOrders, AdminReports, AdminReviews, AdminSettings, AdminTeam, Dashboard } from './admin'
 
 export default function App() {
   return <Routes>
@@ -35,8 +35,12 @@ export default function App() {
       <Route path="settings" element={<AdminSettings />} />
       <Route path="team" element={<AdminTeam />} />
       <Route path="activity" element={<AdminActivity />} />
+      <Route path="notifications" element={<AdminNotifications />} />
+      <Route path="stock" element={<AdminMenu stock />} />
+      <Route path="my-activity" element={<AdminMyActivity />} />
+      <Route path="security" element={<AdminSecurity />} />
     </Route>
     <Route path="/admin/login" element={<Navigate to="/admin" replace />} />
-    <Route path="*" element={<main className="section narrow center"><h2>404</h2><p>Page nahi mila.</p><a className="btn" href="/customer">Customer Panel</a></main>} />
+    <Route path="*" element={<main className="section narrow center"><h2>404</h2><p>Page not found.</p><a className="btn" href="/customer">Customer Panel</a></main>} />
   </Routes>
 }
