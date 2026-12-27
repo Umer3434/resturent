@@ -1,13 +1,17 @@
--- Shola Pizza — Supabase schema
+-- Shola Pizza — Supabase schema (FULL version)
 -- Supabase Dashboard > SQL Editor > New query > ye poora paste karo > Run
+-- Ye file dobara run karna SAFE hai: data, orders aur Owner row delete nahi hote.
 create extension if not exists pgcrypto;
 
+-- ============ TABLES ============
 create table if not exists public.menu_items (
   id uuid primary key default gen_random_uuid(),
   name text not null, description text default '', price int not null check (price >= 0),
   category text not null default 'Pizzas', image text default '', available boolean not null default true,
   created_at timestamptz default now()
 );
+alter table public.menu_items add column if not exists sort_order int default 0;
+
 create table if not exists public.orders (
   id uuid primary key default gen_random_uuid(),
   order_number text unique not null, customer_name text not null, phone text not null,
@@ -16,16 +20,64 @@ create table if not exists public.orders (
   status text not null default 'Received' check (status in ('Received','Confirmed','Preparing','Out for Delivery','Delivered','Cancelled')),
   created_at timestamptz default now()
 );
+alter table public.orders add column if not exists email text default '';
+alter table public.orders add column if not exists order_type text default 'Delivery';
+alter table public.orders add column if not exists subtotal int default 0;
+alter table public.orders add column if not exists discount int default 0;
+alter table public.orders add column if not exists delivery_charge int default 0;
+alter table public.orders add column if not exists payment_status text default 'Pending';
+alter table public.orders add column if not exists rider_name text default '';
+alter table public.orders add column if not exists rider_phone text default '';
+alter table public.orders add column if not exists updated_at timestamptz default now();
+
 create table if not exists public.team_members (
   user_id uuid primary key references auth.users(id) on delete cascade,
   email text not null,
   role text not null check (role in ('Owner','Manager','Order Staff','Content Editor')),
   active boolean not null default true, created_at timestamptz default now()
 );
+
 create table if not exists public.shop_settings (
   id int primary key check (id = 1), shop_name text default 'Shola Pizza',
   phone text default '0300-0000000', address text default 'Shop 12, Main Boulevard, Gulshan-e-Iqbal, Karachi',
   opening_hours text default '12 PM – 2 AM'
+);
+alter table public.shop_settings add column if not exists open_time text default '12:00';
+alter table public.shop_settings add column if not exists close_time text default '02:00';
+alter table public.shop_settings add column if not exists free_delivery_over int default 2500;
+alter table public.shop_settings add column if not exists delivery_areas jsonb default '[{"name":"Gulshan-e-Iqbal","charge":150},{"name":"Gulistan-e-Johar","charge":180},{"name":"North Nazimabad","charge":200},{"name":"PECHS","charge":170},{"name":"Clifton","charge":250}]'::jsonb;
+alter table public.shop_settings add column if not exists payments jsonb default '{"cod":true,"jazzcash":false,"easypaisa":false,"card":false}'::jsonb;
+alter table public.shop_settings add column if not exists social jsonb default '{"instagram":"","facebook":"","whatsapp":""}'::jsonb;
+
+create table if not exists public.deals (
+  id uuid primary key default gen_random_uuid(),
+  name text not null, description text default '', price int not null default 0,
+  image text default '', active boolean not null default true, sort_order int default 0,
+  created_at timestamptz default now()
+);
+create table if not exists public.promo_codes (
+  id uuid primary key default gen_random_uuid(),
+  code text unique not null, discount_percent int not null default 10 check (discount_percent between 1 and 90),
+  min_order int not null default 0, usage_limit int, used_count int not null default 0,
+  expires_at date, active boolean not null default true, created_at timestamptz default now()
+);
+create table if not exists public.reviews (
+  id uuid primary key default gen_random_uuid(),
+  customer_name text not null, rating int not null check (rating between 1 and 5),
+  headline text default '', body text not null, order_number text default '',
+  status text not null default 'Pending' check (status in ('Pending','Approved','Hidden')),
+  reply text default '', created_at timestamptz default now()
+);
+create table if not exists public.content_items (
+  id uuid primary key default gen_random_uuid(),
+  type text not null check (type in ('hero','ticker','chef','gallery','blog')),
+  title text not null, subtitle text default '', body text default '', image text default '',
+  active boolean not null default true, sort_order int default 0, created_at timestamptz default now()
+);
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  phone text default '', order_number text default '', title text not null, body text default '',
+  is_read boolean not null default false, created_at timestamptz default now()
 );
 create table if not exists public.contact_messages (
   id uuid primary key default gen_random_uuid(), name text, phone text, message text, created_at timestamptz default now()
@@ -37,37 +89,61 @@ create table if not exists public.audit_log (
   id uuid primary key default gen_random_uuid(), actor text, action text, detail text, created_at timestamptz default now()
 );
 
--- Helper: current user team member hai?
+-- ============ ROLE HELPERS ============
 create or replace function public.is_team() returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.team_members where user_id = auth.uid() and active);
 $$;
 create or replace function public.is_owner() returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.team_members where user_id = auth.uid() and active and role = 'Owner');
 $$;
+create or replace function public.has_role(roles text[]) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.team_members where user_id = auth.uid() and active and role = any(roles));
+$$;
+create or replace function public.can_manage() returns boolean language sql stable security definer set search_path = public as $$
+  select public.has_role(array['Owner','Manager']);
+$$;
+create or replace function public.can_orders() returns boolean language sql stable security definer set search_path = public as $$
+  select public.has_role(array['Owner','Manager','Order Staff']);
+$$;
+create or replace function public.can_content() returns boolean language sql stable security definer set search_path = public as $$
+  select public.has_role(array['Owner','Manager','Content Editor']);
+$$;
 
+-- ============ RLS ON ============
 alter table public.menu_items enable row level security;
 alter table public.orders enable row level security;
 alter table public.team_members enable row level security;
 alter table public.shop_settings enable row level security;
+alter table public.deals enable row level security;
+alter table public.promo_codes enable row level security;
+alter table public.reviews enable row level security;
+alter table public.content_items enable row level security;
+alter table public.notifications enable row level security;
 alter table public.contact_messages enable row level security;
 alter table public.newsletter_subscribers enable row level security;
 alter table public.audit_log enable row level security;
 
--- Menu: sab dekh sakte hain, sirf team change kar sakti hai
+-- ============ POLICIES ============
 drop policy if exists menu_read on public.menu_items;
 create policy menu_read on public.menu_items for select using (true);
 drop policy if exists menu_write on public.menu_items;
-create policy menu_write on public.menu_items for all using (public.is_team()) with check (public.is_team());
+create policy menu_write on public.menu_items for insert with check (public.can_manage());
+drop policy if exists menu_update on public.menu_items;
+create policy menu_update on public.menu_items for update using (public.can_orders()) with check (public.can_orders());
+drop policy if exists menu_delete on public.menu_items;
+create policy menu_delete on public.menu_items for delete using (public.can_manage());
 
--- Orders: guest order place kar sakta hai, dekhna/change sirf team
 drop policy if exists orders_insert on public.orders;
 create policy orders_insert on public.orders for insert with check (true);
 drop policy if exists orders_team on public.orders;
-create policy orders_team on public.orders for select using (public.is_team());
+create policy orders_team on public.orders for select using (public.can_orders());
 drop policy if exists orders_update on public.orders;
-create policy orders_update on public.orders for update using (public.is_team()) with check (public.is_team());
+create policy orders_update on public.orders for update using (public.can_orders()) with check (public.can_orders());
+drop policy if exists orders_delete on public.orders;
+create policy orders_delete on public.orders for delete using (public.can_manage());
+-- Customer tracking sirf exact order number wale safe function se (neeche), saare orders public nahi
+drop policy if exists orders_track on public.orders;
 
--- Team: apni row dekh sakta hai, Owner sab manage karta hai
 drop policy if exists team_self on public.team_members;
 create policy team_self on public.team_members for select using (user_id = auth.uid() or public.is_owner());
 drop policy if exists team_owner on public.team_members;
@@ -78,20 +154,81 @@ create policy settings_read on public.shop_settings for select using (true);
 drop policy if exists settings_write on public.shop_settings;
 create policy settings_write on public.shop_settings for all using (public.is_owner()) with check (public.is_owner());
 
+drop policy if exists deals_read on public.deals;
+create policy deals_read on public.deals for select using (active or public.can_manage());
+drop policy if exists deals_write on public.deals;
+create policy deals_write on public.deals for all using (public.can_manage()) with check (public.can_manage());
+
+drop policy if exists promo_read on public.promo_codes;
+create policy promo_read on public.promo_codes for select using (true);
+drop policy if exists promo_write on public.promo_codes;
+create policy promo_write on public.promo_codes for all using (public.can_manage()) with check (public.can_manage());
+
+drop policy if exists reviews_read on public.reviews;
+create policy reviews_read on public.reviews for select using (status = 'Approved' or public.can_manage());
+drop policy if exists reviews_insert on public.reviews;
+create policy reviews_insert on public.reviews for insert with check (status = 'Pending');
+drop policy if exists reviews_write on public.reviews;
+create policy reviews_write on public.reviews for update using (public.can_manage()) with check (public.can_manage());
+drop policy if exists reviews_delete on public.reviews;
+create policy reviews_delete on public.reviews for delete using (public.can_manage());
+
+drop policy if exists content_read on public.content_items;
+create policy content_read on public.content_items for select using (active or public.can_content());
+drop policy if exists content_write on public.content_items;
+create policy content_write on public.content_items for all using (public.can_content()) with check (public.can_content());
+
+drop policy if exists notif_read on public.notifications;
+create policy notif_read on public.notifications for select using (public.can_orders());
+drop policy if exists notif_insert on public.notifications;
+create policy notif_insert on public.notifications for insert with check (true);
+drop policy if exists notif_update on public.notifications;
+create policy notif_update on public.notifications for update using (public.can_orders()) with check (public.can_orders());
+drop policy if exists notif_delete on public.notifications;
+create policy notif_delete on public.notifications for delete using (public.can_manage());
+
 drop policy if exists contact_insert on public.contact_messages;
 create policy contact_insert on public.contact_messages for insert with check (true);
 drop policy if exists contact_team on public.contact_messages;
-create policy contact_team on public.contact_messages for select using (public.is_team());
+create policy contact_team on public.contact_messages for select using (public.can_manage());
 drop policy if exists news_insert on public.newsletter_subscribers;
 create policy news_insert on public.newsletter_subscribers for insert with check (true);
 drop policy if exists news_team on public.newsletter_subscribers;
-create policy news_team on public.newsletter_subscribers for select using (public.is_team());
+create policy news_team on public.newsletter_subscribers for select using (public.can_manage());
+
 drop policy if exists audit_team on public.audit_log;
 create policy audit_team on public.audit_log for select using (public.is_owner());
+drop policy if exists audit_insert on public.audit_log;
+create policy audit_insert on public.audit_log for insert with check (public.is_team());
 
+-- ============ GRANTS (ye na hon to login ke baad bhi data nahi milta) ============
+grant usage on schema public to anon, authenticated;
+grant select on public.menu_items to anon, authenticated;
+grant insert, update, delete on public.menu_items to authenticated;
+grant select, insert on public.orders to anon;
+grant select, insert, update, delete on public.orders to authenticated;
+grant select, insert, update, delete on public.team_members to authenticated;
+grant select on public.shop_settings to anon, authenticated;
+grant insert, update on public.shop_settings to authenticated;
+grant select on public.deals to anon, authenticated;
+grant insert, update, delete on public.deals to authenticated;
+grant select on public.promo_codes to anon, authenticated;
+grant insert, update, delete on public.promo_codes to authenticated;
+grant select, insert on public.reviews to anon, authenticated;
+grant update, delete on public.reviews to authenticated;
+grant select on public.content_items to anon, authenticated;
+grant insert, update, delete on public.content_items to authenticated;
+grant select, insert, update on public.notifications to anon, authenticated;
+grant delete on public.notifications to authenticated;
+grant insert on public.contact_messages to anon, authenticated;
+grant select on public.contact_messages to authenticated;
+grant insert on public.newsletter_subscribers to anon, authenticated;
+grant select on public.newsletter_subscribers to authenticated;
+grant select, insert on public.audit_log to authenticated;
+
+-- ============ SEED (sirf pehli dafa, dobara run par duplicate nahi) ============
 insert into public.shop_settings (id) values (1) on conflict (id) do nothing;
 
--- Sample menu (sirf pehli dafa)
 insert into public.menu_items (name, description, price, category, image)
 select * from (values
  ('Chicken Tikka','Smoky tikka chicken, onions, green chillies, mozzarella.',1199,'Pizzas','https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=900&q=80'),
@@ -109,14 +246,97 @@ select * from (values
 ) as v(name,description,price,category,image)
 where not exists (select 1 from public.menu_items);
 
+insert into public.deals (name, description, price, image, sort_order)
+select * from (values
+ ('Family Feast','2 Large pizzas + garlic bread + 1.5L drink',2799,'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=900&q=80',1),
+ ('Duo Deal','2 Medium pizzas + loaded fries',1999,'https://images.unsplash.com/photo-1571407970349-bc81e7e96d47?auto=format&fit=crop&w=900&q=80',2),
+ ('Solo Treat','1 Small pizza + drink + lava cake',899,'https://images.unsplash.com/photo-1593560708920-61dd98c46a4e?auto=format&fit=crop&w=900&q=80',3)
+) as v(name,description,price,image,sort_order)
+where not exists (select 1 from public.deals);
+
+insert into public.promo_codes (code, discount_percent, min_order)
+values ('SHOLA10', 10, 0) on conflict (code) do nothing;
+
+insert into public.content_items (type, title, subtitle, body, image, sort_order)
+select * from (values
+ ('hero','SHOLA HOT. PIZZA PERFECT.','Karachi · Hot & Fresh','Hand-tossed dough, smoky tikka, loaded cheese — delivered hot to your door.','',1),
+ ('ticker','ORDER ONLINE ✦ HOT DEALS ✦ FREE DELIVERY OVER RS. 2,500 ✦','','','',1),
+ ('chef','Chef Imran','Head Pizza Chef','15 saal ka tajurba, stone-baked perfection.','https://images.unsplash.com/photo-1577219491135-ce391730fb2c?auto=format&fit=crop&w=900&q=80',1),
+ ('chef','Chef Ayesha','Dough Specialist','Roz fresh dough, haath se bela hua.','https://images.unsplash.com/photo-1595475207225-428b62bda831?auto=format&fit=crop&w=900&q=80',2),
+ ('chef','Chef Bilal','Grill Master','Smoky tikka aur BBQ toppings ke ustaad.','https://images.unsplash.com/photo-1607631568010-a87245c0daf8?auto=format&fit=crop&w=900&q=80',3),
+ ('chef','Chef Sana','Dessert Chef','Choco lava cake in ki pehchan hai.','https://images.unsplash.com/photo-1583394293214-28ded15ee548?auto=format&fit=crop&w=900&q=80',4),
+ ('gallery','Chicken Tikka','','','https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=900&q=80',1),
+ ('gallery','Pepperoni Feast','','','https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=900&q=80',2),
+ ('gallery','Family Feast','','','https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=900&q=80',3),
+ ('gallery','BBQ Ranch','','','https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?auto=format&fit=crop&w=900&q=80',4),
+ ('gallery','Choco Lava','','','https://images.unsplash.com/photo-1606313564200-e75d5e30476c?auto=format&fit=crop&w=900&q=80',5),
+ ('gallery','Duo Deal','','','https://images.unsplash.com/photo-1571407970349-bc81e7e96d47?auto=format&fit=crop&w=900&q=80',6),
+ ('blog','Perfect Crust Ka Raaz','Kitchen Stories','Hamara dough 24 ghante ferment hota hai, is liye crust halka aur crispy banta hai.','https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=900&q=80',1),
+ ('blog','Tikka Pizza Karachi Style','Menu Stories','Smoky tikka, hari mirch aur loaded cheese — Karachi walon ki pehli pasand.','https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=900&q=80',2)
+) as v(type,title,subtitle,body,image,sort_order)
+where not exists (select 1 from public.content_items);
+
+insert into public.reviews (customer_name, rating, headline, body, status)
+select * from (values
+ ('Ahmed R.',5,'Behtreen tikka pizza','Chicken Tikka was smoky and loaded. Delivery in 35 minutes!','Approved'),
+ ('Fatima S.',5,'Best crust in Gulshan','Cheese pull was unreal, crust bilkul fresh tha.','Approved'),
+ ('Bilal K.',5,'Paisa vasool deal','Family Feast deal is full paisa vasool.','Approved')
+) as v(customer_name,rating,headline,body,status)
+where not exists (select 1 from public.reviews);
+
 -- ============================================================
--- PEHLA OWNER BANANA (schema run karne ke BAAD ye steps):
+-- PEHLA OWNER BANANA (sirf pehli dafa; dobara run par Owner row mehfooz rehti hai):
 -- 1) Supabase > Authentication > Users > Add user
---    Apni email + strong password (12+ characters) dalo, "Auto Confirm" ON karo.
--- 2) Us user ki UUID copy karo, phir neeche wali line mein
---    UUID aur email badal kar sirf ye line run karo:
--- insert into public.team_members (user_id, email, role)
--- values ('YAHAN-USER-UUID', 'tumhari@email.com', 'Owner');
+--    Apni email + strong password (12+ characters), "Auto Confirm" ON.
+-- 2) Phir ye query apni email se run karo (UUID copy karne ki zaroorat nahi):
+-- insert into public.team_members (user_id, email, role, active)
+-- select id, email, 'Owner', true from auth.users where email = 'tumhari@email.com'
+-- on conflict (user_id) do update set role = 'Owner', active = true;
 -- 3) Website par /admin kholo, login karo, authenticator QR scan karke
 --    two-step verification lazmi setup karo.
 -- ============================================================
+
+-- ============ CUSTOMER ACCOUNTS (addresses + favourites) ============
+create table if not exists public.customer_addresses (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  label text default 'Home', address text not null, area text default '', phone text default '',
+  created_at timestamptz default now()
+);
+create table if not exists public.favourites (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  item_name text not null, created_at timestamptz default now(),
+  primary key (user_id, item_name)
+);
+alter table public.customer_addresses enable row level security;
+alter table public.favourites enable row level security;
+drop policy if exists addr_own on public.customer_addresses;
+create policy addr_own on public.customer_addresses for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists fav_own on public.favourites;
+create policy fav_own on public.favourites for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+grant select, insert, update, delete on public.customer_addresses to authenticated;
+grant select, insert, update, delete on public.favourites to authenticated;
+
+-- ============ SAFE CUSTOMER FUNCTIONS (tracking + notifications) ============
+-- Customer sirf apna exact order number de kar status dekh sakta hai, doosron ke orders nahi.
+create or replace function public.track_order(p_order_number text)
+returns table(order_number text, customer_name text, items text, total int, status text, payment_method text, created_at timestamptz, rider_name text, rider_phone text)
+language sql stable security definer set search_path = public as $$
+  select order_number, customer_name, items, total, status, payment_method, created_at, rider_name, rider_phone
+  from public.orders where order_number = upper(trim(p_order_number)) limit 1;
+$$;
+grant execute on function public.track_order(text) to anon, authenticated;
+
+create or replace function public.my_notifications(p_phone text)
+returns table(id uuid, order_number text, title text, body text, is_read boolean, created_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select id, order_number, title, body, is_read, created_at
+  from public.notifications where phone = trim(p_phone) order by created_at desc limit 50;
+$$;
+grant execute on function public.my_notifications(text) to anon, authenticated;
+
+create or replace function public.mark_notifications_read(p_phone text)
+returns void language sql security definer set search_path = public as $$
+  update public.notifications set is_read = true where phone = trim(p_phone) and not is_read;
+$$;
+grant execute on function public.mark_notifications_read(text) to anon, authenticated;

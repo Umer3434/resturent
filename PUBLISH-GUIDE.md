@@ -1,58 +1,60 @@
-# Shola Pizza — Publish Guide (Roman Urdu)
+# Shola Pizza — Publish / Update Guide (Roman Urdu)
 
-Bhai, ye poora project hai. Isay GitHub par dalo, Vercel se publish karo, Supabase connect karo. Phir link aisa hoga:
-
-- `tumhari-site.vercel.app/customer` → **Customer panel**
-- `tumhari-site.vercel.app/admin` → **Admin panel**
-
-Bas `customer` hata kar `admin` likho, admin khulega. Customer side par admin ka koi link/button nahi hai.
+## ⭐ UPDATE (jo pehle se publish kar chuke hain — sirf 2 kaam)
+1. **Supabase** → SQL Editor → New query → nayi `supabase/schema.sql` poori paste karke **Run** karo. (Data, orders aur Owner login delete nahi hoga.)
+2. **GitHub** par apni usi repository (`resturent`) mein nayi zip ki saari files upload karke purani files **replace** kar do → Commit.
+3. Bas. **Vercel khud dobara deploy kar dega.** Login, password, two-step, data — sab waisa hi rahega. Kuch aur dobara nahi karna.
 
 ---
 
-## Step 1 — GitHub par code dalo
-1. GitHub kholo → **New repository** → naam `shola-pizza` → **Create repository**
-2. Is folder ki saari files upload karo (zip extract karke andar ki files, `node_modules` nahi hoga, fikar na karo)
-3. **Commit changes** kar do
+## Pehli dafa publish karna ho to
+- `tumhari-site.vercel.app/customer` → **Customer panel**
+- `tumhari-site.vercel.app/admin` → **Admin panel** (`customer` hata kar `admin` likho)
+- Customer side par admin ka koi link/button nahi hai.
 
-## Step 2 — Supabase project banao (database + admin login)
-1. https://supabase.com par jao → **New project** → naam `shola-pizza` → strong database password rakho → **Create**
-2. Left side **SQL Editor** → **New query**
-3. Is project ki file `supabase/schema.sql` kholo, poora copy karke paste karo → **Run**
-4. Left side **Project Settings → API** → ye do cheezain note karo:
-   - **Project URL**
-   - **anon public key**
-5. **Authentication → Users → Add user** → apni email + strong password (12+ characters), **Auto Confirm ON** → user banao
-6. Us user ki **UUID** copy karo, phir SQL Editor mein ye run karo (UUID aur email apni dalna):
+### Step 1 — GitHub par code dalo
+1. GitHub → **New repository** → naam `shola-pizza` → **Create repository**
+2. Zip extract karke andar ki saari files upload karo → **Commit changes**
+
+### Step 2 — Supabase (database + admin login)
+1. https://supabase.com → organization banao (Personal, Free) → **New project** → naam `shola-pizza`, strong database password → **Create**
+2. **SQL Editor → New query** → `supabase/schema.sql` poora paste → **Run**
+3. **Authentication → Users → Add user** → apni email + strong password (12+ characters), **Auto Confirm ON**
+4. SQL Editor mein ye query apni email se run karo (Owner banne ke liye):
    ```sql
-   insert into public.team_members (user_id, email, role)
-   values ('YAHAN-USER-UUID', 'tumhari@email.com', 'Owner');
+   insert into public.team_members (user_id, email, role, active)
+   select id, email, 'Owner', true from auth.users where email = 'tumhari@email.com'
+   on conflict (user_id) do update set role = 'Owner', active = true;
    ```
+5. Upar **Connect** button se **Project URL** aur **publishable key** note karo (service_role key kabhi mat lena)
 
-## Step 3 — Vercel par publish karo
-1. Vercel kholo (tum login ho) → **Add New → Project**
-2. GitHub repo `shola-pizza` **Import** karo
-3. Framework khud **Vite** detect ho jayega. Kuch change mat karo
-4. **Environment Variables** mein ye do add karo (values Supabase Step 2 se):
+### Step 3 — Vercel par publish
+1. Vercel → **Add New → Project** → GitHub repo **Import** (Framework khud Vite detect hoga)
+2. **Environment Variables** mein do cheezain add karo:
    - `VITE_SUPABASE_URL` = Project URL
-   - `VITE_SUPABASE_ANON_KEY` = anon public key
-5. **Deploy** dabao. 1–2 minute mein link mil jayega
+   - `VITE_SUPABASE_ANON_KEY` = publishable key
+3. **Deploy** dabao, 1–2 minute mein link mil jayega
 
 > Keys kabhi GitHub ya chat/WhatsApp mein mat dalna. Sirf Vercel ke Environment Variables mein.
 
-## Step 4 — Test karo
-- `tumhari-site.vercel.app/customer` → customer panel, menu, cart, checkout
-- `tumhari-site.vercel.app/admin` → admin login
-- Admin mein apni email/password se login karo → **authenticator QR scan** karo (Google Authenticator app) → 6-digit code dalo. Ye two-step verification lazmi hai, baghair is ke admin nahi khulega
-- Ek test order customer side se karo, phir admin **Orders** mein dekho
+### Step 4 — Test
+- `/customer` → customer panel, menu, cart, checkout, track
+- `/admin` → admin login → email/password → **authenticator QR scan** (two-step lazmi hai)
+- Customer side se test order karo, admin **Orders** mein dekho
 
-## Agar Supabase connect na karo to?
-Website phir bhi khulegi: customer panel sample menu ke sath chalega, cart/checkout chalega (order browser mein save hoga), aur `/admin` par setup notice ayega. Asli orders aur admin login ke liye Supabase lazmi hai.
+## Admin panel mein kya kya hai
+Dashboard (aaj ke orders/sales, pending, best sellers, 7 din ka chart) · Orders (live, search/filter, status, rider, receipt print) · Menu (add/edit/delete, price, photo, stock) · Deals & Promo Codes · Sales Report (daily/weekly/monthly/custom + CSV) · Customers (history, total spent) · Reviews (approve/hide/reply) · Content (hero, ticker, chefs, gallery, blog) · Settings (shop info, hours, delivery areas, payment methods — sirf Owner) · Team (roles, suspend/remove — sirf Owner) · Activity Log (sirf Owner).
 
-## Baad mein changes kese?
-Code mein change karke GitHub par push karo — Vercel khud dobara deploy kar dega.
+**Roles:** Owner sab kuch · Manager dashboard/orders/menu/deals/reports/customers/reviews/content (settings/team nahi) · Order Staff orders + stock · Content Editor sirf content.
 
-## Security yaad rakho
-- Koi default admin password nahi hai. Owner tum khud banate ho
-- Har admin ko apna password + two-step verification lazmi hai
-- Team member add karna ho: pehle Supabase Authentication mein user banao, phir `team_members` mein role dalo (Manager / Order Staff / Content Editor)
-- Kisi ko nikalna ho: `team_members` mein us ki `active = false` kar do, foran access band
+## Customer panel mein kya kya hai
+15-section home page · item popup (size/crust/toppings/quantity/instructions) · cart drawer + promo code + area delivery · guest checkout · order tracking · notifications inbox · customer account (signup/login, saved addresses, order history, reorder, favourites, my reviews) · review sirf delivered order par.
+
+## Honest limits
+- JazzCash/Easypaisa/Card: gateway keys server par lagne par active honge. Tab tak koi order fake "Paid" nahi dikhega. Cash on Delivery fully working hai.
+- Google login aur email verification/reset: Google ID / email service connect hone par. Email/password account working hai.
+- Supabase connect na ho to customer panel sample data se chalta hai, `/admin` par setup notice ata hai.
+
+## Security
+- Koi default admin password nahi. Owner tum khud banate ho, har member ka apna password + two-step lazmi hai.
+- Team member nikalna ho: Team page se Remove, ya Active OFF kar do — foran access band.

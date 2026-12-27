@@ -34,3 +34,18 @@ export const rs = (n: number) => 'Rs. ' + n.toLocaleString('en-PK')
 export const AREAS: Record<string, number> = { 'Gulshan-e-Iqbal': 150, 'Gulistan-e-Johar': 180, 'North Nazimabad': 200, 'PECHS': 170, 'Clifton': 250 }
 export function loadOrders(): Order[] { try { return JSON.parse(localStorage.getItem('shola-orders') || '[]') } catch { return [] } }
 export function saveOrder(o: Order) { const all = [o, ...loadOrders()]; localStorage.setItem('shola-orders', JSON.stringify(all)) }
+
+export type Deal = { id: string; name: string; description: string; price: number; image: string; active: boolean; sort_order?: number }
+export type Promo = { id: string; code: string; discount_percent: number; min_order: number; usage_limit: number | null; used_count: number; expires_at: string | null; active: boolean }
+export type Review = { id: string; customer_name: string; rating: number; headline: string; body: string; order_number: string; status: string; reply: string; created_at: string }
+export type ContentItem = { id: string; type: string; title: string; subtitle: string; body: string; image: string; active: boolean; sort_order: number }
+export type Notif = { id: string; phone: string; order_number: string; title: string; body: string; is_read: boolean; created_at: string }
+export type Settings = { shop_name: string; phone: string; address: string; opening_hours: string; open_time?: string; close_time?: string; free_delivery_over?: number; delivery_areas?: { name: string; charge: number }[]; payments?: Record<string, boolean>; social?: Record<string, string> }
+export const ORDER_STATUSES = ['Received', 'Confirmed', 'Preparing', 'Out for Delivery', 'Delivered', 'Cancelled']
+export async function audit(actor: string, action: string, detail = '') {
+  if (supabase) await supabase.from('audit_log').insert({ actor, action, detail })
+}
+export async function notify(phone: string, orderNumber: string, title: string, body = '') {
+  if (supabase) await supabase.from('notifications').insert({ phone, order_number: orderNumber, title, body })
+}
+export const fmtDate = (iso: string) => new Date(iso).toLocaleString('en-PK', { timeZone: 'Asia/Karachi', dateStyle: 'medium', timeStyle: 'short' })

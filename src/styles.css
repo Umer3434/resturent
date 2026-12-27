@@ -35,3 +35,27 @@ code{background:#222;padding:.15rem .4rem;border-radius:5px;color:#E8912D}
 @media(max-width:850px){.grid3,.grid4,.gallery,.footer{grid-template-columns:1fr}.collage{grid-template-columns:repeat(2,1fr)}.adminshell{grid-template-columns:1fr}.sidebar{flex-direction:row;flex-wrap:wrap;align-items:center}.nav{justify-content:center;text-align:center}.topbar{justify-content:center;text-align:center}}
 @media(hover:none){.card:hover,.feature:hover,.btn:hover{transform:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.thumb{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid #444}.thumb.big{width:180px;height:120px}
+.chart{display:flex;align-items:flex-end;gap:1rem;background:#1b1b1b;border:1px solid #333;border-radius:12px;padding:1.2rem;margin:1rem 0;overflow-x:auto}
+.barwrap{display:flex;flex-direction:column;align-items:center;gap:.35rem;min-width:56px}.bar{width:38px;background:linear-gradient(180deg,#E8912D,#A80F1F);border-radius:6px 6px 0 0;transition:.3s}.bar:hover{filter:brightness(1.25);transform:translateY(-3px)}.barwrap small{color:#aaa}
+.codeblock{background:#0b0b0b;border:1px solid #333;border-radius:10px;padding:1rem;overflow-x:auto;color:#7ee787;font-size:.85rem}
+.receipt{border:2px dashed #E8912D}
+@media print{body *{visibility:hidden}.receipt,.receipt *{visibility:visible}.receipt{position:absolute;inset:0;background:#fff;color:#000}.receipt p{color:#000}}
+.modalback{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:50;display:flex;align-items:center;justify-content:center;padding:1rem}
+.modal{background:#1b1b1b;border:1px solid #E8912D;border-radius:16px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:1.4rem;animation:pop .25s}
+@keyframes pop{from{transform:scale(.94);opacity:0}}
+.modal img{width:100%;height:220px;object-fit:cover;border-radius:12px}
+.drawer{position:fixed;top:0;right:0;height:100dvh;width:min(420px,94vw);background:#161616;border-left:2px solid #A80F1F;z-index:60;padding:1.4rem;overflow:auto;animation:slide .3s;box-shadow:-20px 0 50px rgba(0,0,0,.6)}
+@keyframes slide{from{transform:translateX(100%)}}
+.dots{display:flex;gap:.5rem;justify-content:center;margin:1rem}.dots button{width:12px;height:12px;border-radius:99px;border:0;background:#555;cursor:pointer;transition:.2s}.dots button.on{background:#E8912D;width:32px}
+.carousel{display:grid;grid-template-columns:repeat(3,1fr);gap:1.2rem;margin:1.5rem 0}.carousel .card:nth-child(2){transform:translateY(-14px);border-color:#E8912D}
+.menulist{display:grid;grid-template-columns:1.4fr 1fr;gap:2rem;align-items:start}.menulist .bigphoto{width:100%;height:420px;object-fit:cover;border-radius:16px;border:1px solid #444;transition:.35s}.menulist .bigphoto:hover{transform:scale(1.02)}
+.menurow{display:flex;align-items:baseline;gap:.6rem;padding:.9rem .6rem;border-radius:10px;cursor:pointer;transition:.25s}.menurow:hover{background:#222;transform:translateX(6px)}
+.menurow .leader{flex:1;border-bottom:2px dotted #666;min-width:30px}.menurow strong{color:#E8912D}
+.slate{background:linear-gradient(135deg,#232a35,#14181f);max-width:none}.slate>*{max-width:1170px;margin-left:auto;margin-right:auto}
+.slategrid{display:grid;grid-template-columns:1.2fr 1fr;gap:2rem;align-items:center}.slategrid img{width:100%;height:380px;object-fit:cover;border-radius:16px}
+.gallerycollage{display:grid;grid-template-columns:1.2fr repeat(3,1fr);gap:1rem}.gallerycollage img{width:100%;height:100%;min-height:150px;object-fit:cover;border-radius:12px;border:1px solid #444;transition:.35s}.gallerycollage img:hover{transform:scale(1.03)}.gallerycollage .tall{grid-row:span 2}
+.dealbanner{display:grid;grid-template-columns:1fr 1fr;overflow:hidden;padding:0}.dealbanner img{width:100%;height:100%;min-height:180px;object-fit:cover}.dealbanner>div{padding:1.4rem}
+.band{background:#A80F1F;border-radius:16px;padding:2rem;text-align:center}
+.searchbox{display:flex;gap:.4rem}.searchbox input{width:150px}
+@media(max-width:850px){.carousel,.menulist,.slategrid,.gallerycollage,.dealbanner{grid-template-columns:1fr}.carousel .card:nth-child(2){transform:none}.searchbox input{width:110px}}
