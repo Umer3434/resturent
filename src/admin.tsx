@@ -64,7 +64,7 @@ export function AdminLayout() {
       <form className="form" onSubmit={async e => { e.preventDefault(); const { data: ch, error: e1 } = await supabase!.auth.mfa.challenge({ factorId }); if (e1) return setErr(e1.message); const { error } = await supabase!.auth.mfa.verify({ factorId, challengeId: ch.id, code }); if (error) setErr('Incorrect code.'); else check() }}>
       <input required placeholder="6-digit code" value={code} onChange={e => setCode(e.target.value)} /><button className="btn big">Verify & Activate</button></form></>}
     {err && <p className="err">{err}</p>}</main>
-  if (state === 'mfa-verify') return <main className="section narrow"><p className="label">Two-Step Verification</p><h2>Code <span>likho</span></h2>
+  if (state === 'mfa-verify') return <main className="section narrow"><p className="label">Two-Step Verification</p><h2>Enter <span>code</span></h2>
     <form className="form" onSubmit={async e => { e.preventDefault(); const { data: ch, error: e1 } = await supabase!.auth.mfa.challenge({ factorId }); if (e1) return setErr(e1.message); const { error } = await supabase!.auth.mfa.verify({ factorId, challengeId: ch.id, code }); if (error) setErr('Incorrect code.'); else check() }}>
       <input required placeholder="6-digit authenticator code" value={code} onChange={e => setCode(e.target.value)} />{err && <p className="err">{err}</p>}<button className="btn big">Verify</button></form></main>
 
@@ -101,17 +101,17 @@ export function Dashboard() {
   const max = Math.max(1, ...last7.map(d => d.sales))
   return <Guard roles={['Owner', 'Manager']}><Head label="Dashboard" title={`Assalam-o-Alaikum, ${myRole()}`} />
     <div className="grid3">
-      <div className="feature"><h3>{today.length}</h3><p>Aaj ke orders</p></div>
-      <div className="feature"><h3>{rs(today.reduce((s, o) => s + o.total, 0))}</h3><p>Aaj ki sales</p></div>
+      <div className="feature"><h3>{today.length}</h3><p>Today's orders</p></div>
+      <div className="feature"><h3>{rs(today.reduce((s, o) => s + o.total, 0))}</h3><p>Today's sales</p></div>
       <div className="feature"><h3>{pending.length}</h3><p>Pending orders</p></div>
       <div className="feature"><h3>{orders.filter(o => o.status === 'Delivered').length}</h3><p>Total delivered</p></div>
-      <div className="feature"><h3>{rs(liveOrders(orders).reduce((s, o) => s + o.total, 0))}</h3><p>Total sales (sab time)</p></div>
+      <div className="feature"><h3>{rs(liveOrders(orders).reduce((s, o) => s + o.total, 0))}</h3><p>Total sales (all time)</p></div>
       <div className="feature"><h3>{orders.length}</h3><p>Total orders</p></div>
     </div>
     <h3>Last 7 Days Sales</h3>
     <div className="chart">{last7.map(d => <div className="barwrap" key={d.day}><div className="bar" style={{ height: `${Math.max(4, (d.sales / max) * 140)}px` }} title={rs(d.sales)} /><span>{d.day}</span><small>{d.sales ? rs(d.sales) : ''}</small></div>)}</div>
     <h3>Best Sellers</h3>
-    {best.length ? best.map(([name, qty]) => <div className="line" key={name}><span>{name}</span><strong>{qty} sold</strong></div>) : <p className="empty">Abhi sales data nahi.</p>}
+    {best.length ? best.map(([name, qty]) => <div className="line" key={name}><span>{name}</span><strong>{qty} sold</strong></div>) : <p className="empty">No sales data yet.</p>}
     <h3>Recent Orders</h3>
     {orders.slice(0, 5).map(o => <div className="line" key={o.id}><span>{o.id} · {o.customer}</span><span>{o.status}</span><strong>{rs(o.total)}</strong></div>)}
     {!orders.length && <p className="empty">No orders yet.</p>}</Guard>
@@ -146,7 +146,7 @@ export function AdminOrders() {
         <button className="btn small ghost" onClick={() => setReceipt(o)}>Receipt</button>
         {can(['Owner', 'Manager']) && o.status !== 'Cancelled' && <button className="btn small ghost" onClick={() => patch(o, { status: 'Cancelled' }, `${o.id} cancelled`)}>Cancel Order</button>}
       </div></div>)}
-    {!list.length && <p className="empty">Koi order nahi mila.</p>}</Guard>
+    {!list.length && <p className="empty">No orders found.</p>}</Guard>
 }
 
 export function AdminMenu() {
@@ -167,7 +167,7 @@ export function AdminMenu() {
   const cats = Array.from(new Set(menu.map(m => m.category)))
   return <Guard roles={['Owner', 'Manager', 'Order Staff']}><Head label="Menu" title="Menu Items, Prices & Stock" />
     {msg && <p className="ok">{msg}</p>}<input placeholder="Search item..." value={q} onChange={e => setQ(e.target.value)} />
-    {manage && <form className="form feature" onSubmit={add}><h3>Naya Item Add Karo</h3>
+    {manage && <form className="form feature" onSubmit={add}><h3>Add New Item</h3>
       <input name="name" required placeholder="Item name" /><input name="description" placeholder="Description" />
       <div className="row wrap"><input name="price" type="number" required placeholder="Price (Rs.)" /><input name="category" required placeholder="Category (Pizzas/Sides/Drinks/Desserts)" /></div>
       <input name="image" placeholder="Photo URL (https://...)" /><button className="btn">Add Item</button></form>}
@@ -193,7 +193,7 @@ export function AdminDeals() {
     const { error } = await supabase!.from('promo_codes').insert({ code: String(f.get('code')).toUpperCase(), discount_percent: Number(f.get('percent')), min_order: Number(f.get('min') || 0), usage_limit: f.get('limit') ? Number(f.get('limit')) : null, expires_at: f.get('expires') || null })
     setMsg(error ? error.message : 'Promo code ban gaya ✓'); if (!error) { audit(team?.email || '', 'Promo add', String(f.get('code'))); load(); e.currentTarget.reset() } }
   const promoPatch = async (p: Promo, fields: Partial<Promo>) => { const { error } = await supabase!.from('promo_codes').update(fields).eq('id', p.id); setMsg(error ? error.message : p.code + ' update ✓'); load() }
-  return <Guard roles={['Owner', 'Manager']}><Head label="Deals & Promos" title="Deals aur Promo Codes" />{msg && <p className="ok">{msg}</p>}
+  return <Guard roles={['Owner', 'Manager']}><Head label="Deals & Promos" title="Deals and Promo Codes" />{msg && <p className="ok">{msg}</p>}
     <h3>Deals</h3>
     <form className="form feature" onSubmit={dealAdd}><input name="name" required placeholder="Deal name" /><input name="description" placeholder="What is in the deal" />
       <div className="row wrap"><input name="price" type="number" required placeholder="Price (Rs.)" /><input name="image" placeholder="Photo URL" /></div><button className="btn">Add Deal</button></form>
@@ -209,7 +209,7 @@ export function AdminDeals() {
     {promos.map(p => <div className="line" key={p.id}><strong>{p.code}</strong><span>{p.discount_percent}% off · min {rs(p.min_order)} · used {p.used_count}{p.usage_limit ? '/' + p.usage_limit : ''}{p.expires_at ? ' · expires ' + p.expires_at : ''}</span>
       <label><input type="checkbox" checked={p.active} onChange={e => promoPatch(p, { active: e.target.checked })} /> Active</label>
       <button className="btn small ghost" onClick={async () => { if (confirm(p.code + ' delete?')) { await supabase!.from('promo_codes').delete().eq('id', p.id); load() } }}>Delete</button></div>)}
-    {!promos.length && <p className="empty">Koi promo code nahi.</p>}</Guard>
+    {!promos.length && <p className="empty">No promo codes yet.</p>}</Guard>
 }
 
 export function AdminReports() {
@@ -234,7 +234,7 @@ export function AdminReports() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = 'shola-sales-report.csv'; a.click()
   }
   return <Guard roles={['Owner', 'Manager']}><Head label="Sales Report" title="Sales Report" />
-    <div className="row wrap"><select value={range} onChange={e => setRange(e.target.value)}><option value="daily">Aaj (Daily)</option><option value="weekly">Last 7 din (Weekly)</option><option value="monthly">Last 30 din (Monthly)</option><option value="custom">Custom dates</option><option value="all">Sab time</option></select>
+    <div className="row wrap"><select value={range} onChange={e => setRange(e.target.value)}><option value="daily">Today (Daily)</option><option value="weekly">Last 7 days (Weekly)</option><option value="monthly">Last 30 days (Monthly)</option><option value="custom">Custom dates</option><option value="all">All time</option></select>
       {range === 'custom' && <><input type="date" value={from} onChange={e => setFrom(e.target.value)} /><input type="date" value={to} onChange={e => setTo(e.target.value)} /></>}
       <select value={pay} onChange={e => setPay(e.target.value)}><option>All</option>{['Cash on Delivery', 'JazzCash', 'Easypaisa', 'Debit/Credit Card'].map(p => <option key={p}>{p}</option>)}</select>
       <button className="btn small" onClick={csv}>CSV Download</button></div>
@@ -257,9 +257,9 @@ export function AdminCustomers() {
     <input placeholder="Search name / phone / email" value={q} onChange={e => setQ(e.target.value)} />
     {customers.map(c => <div className="feature" key={c.phone}><div className="row between"><strong>{c.name}</strong><strong>{rs(c.spent)} total</strong></div>
       <p>{c.phone}{c.email ? ' · ' + c.email : ''} · {c.orders.length} orders</p>
-      <button className="btn small ghost" onClick={() => setOpen(open === c.phone ? '' : c.phone)}>{open === c.phone ? 'History Band' : 'Order History'}</button>
+      <button className="btn small ghost" onClick={() => setOpen(open === c.phone ? '' : c.phone)}>{open === c.phone ? 'Close History' : 'Order History'}</button>
       {open === c.phone && c.orders.map(o => <div className="line" key={o.id}><span>{o.id} · {o.items}</span><span>{o.status} · {fmtDate(o.created_at)}</span><strong>{rs(o.total)}</strong></div>)}</div>)}
-    {!customers.length && <p className="empty">Abhi koi customer nahi.</p>}</Guard>
+    {!customers.length && <p className="empty">No customers yet.</p>}</Guard>
 }
 
 export function AdminReviews() {

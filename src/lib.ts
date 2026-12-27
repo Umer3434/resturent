@@ -29,6 +29,21 @@ export const DEALS = [
   { name: 'Duo Deal', text: '2 Medium pizzas + loaded fries', price: 1999, image: img('photo-1571407970349-bc81e7e96d47') },
   { name: 'Solo Treat', text: '1 Small pizza + drink + lava cake', price: 899, image: img('photo-1593560708920-61dd98c46a4e') },
 ]
+export const SAMPLE_CHEFS = [
+  { id: 'sc1', type: 'chef', title: 'Chef Ahmed Raza', subtitle: 'Head Pizza Chef', body: 'Fifteen years at the stone oven, famous for the smoky tikka crust.', image: img('photo-1577219491135-ce391730fb2c'), active: true, sort_order: 1 },
+  { id: 'sc2', type: 'chef', title: 'Chef Bilal Khan', subtitle: 'Dough Master', body: 'Hand-tosses every base fresh and proofs the dough overnight.', image: img('photo-1583394293214-28ded15ee548'), active: true, sort_order: 2 },
+  { id: 'sc3', type: 'chef', title: 'Chef Sara Malik', subtitle: 'Sauce & Toppings', body: 'Builds the signature sauces and keeps every topping loaded.', image: img('photo-1595475207225-428b62bda831'), active: true, sort_order: 3 },
+  { id: 'sc4', type: 'chef', title: 'Chef Usman Tariq', subtitle: 'Oven Specialist', body: 'Watches the flame so every pizza leaves blistered and perfect.', image: img('photo-1607631568010-a87245c0daf8'), active: true, sort_order: 4 },
+]
+export const SAMPLE_BLOG = [
+  { id: 'sb1', type: 'blog', title: 'Why stone-baked tastes better', subtitle: 'From our kitchen', body: 'A real stone oven gives the crust its blister, smoke and crunch. Here is how we fire every Shola pizza.', image: img('photo-1513104890138-7c749659a591'), active: true, sort_order: 1 },
+  { id: 'sb2', type: 'blog', title: 'The secret of our tikka sauce', subtitle: 'From our kitchen', body: 'Smoky, spicy and creamy — the sauce Karachi keeps coming back for, and how we make it fresh daily.', image: img('photo-1574071318508-1cdbab80d002'), active: true, sort_order: 2 },
+]
+export const SAMPLE_REVIEWS = [
+  { id: 'sr1', customer_name: 'Ali from Gulshan', rating: 5, headline: 'Best tikka pizza in Karachi', body: 'Crust was hot and smoky, cheese loaded, and it reached in 30 minutes. This is our family pizza now.', order_number: 'sample', status: 'Approved', reply: '', created_at: '2026-12-20T12:00:00Z' },
+  { id: 'sr2', customer_name: 'Fatima from PECHS', rating: 5, headline: 'Family Feast is great value', body: 'Two large pizzas, garlic bread and drink — everything fresh and the kids loved the lava cake.', order_number: 'sample', status: 'Approved', reply: '', created_at: '2026-12-21T12:00:00Z' },
+  { id: 'sr3', customer_name: 'Hassan from Clifton', rating: 5, headline: 'Stone-baked difference is real', body: 'You can taste the flame in every bite. Pepperoni Feast with extra cheese is my order every Friday.', order_number: 'sample', status: 'Approved', reply: '', created_at: '2026-12-22T12:00:00Z' },
+]
 export const GALLERY = ['photo-1565299624946-b28f40a0ae38','photo-1574071318508-1cdbab80d002','photo-1513104890138-7c749659a591','photo-1604382354936-07c5d9983bd3','photo-1593560708920-61dd98c46a4e','photo-1571407970349-bc81e7e96d47'].map(img)
 export const rs = (n: number) => 'Rs. ' + n.toLocaleString('en-PK')
 export const AREAS: Record<string, number> = { 'Gulshan-e-Iqbal': 150, 'Gulistan-e-Johar': 180, 'North Nazimabad': 200, 'PECHS': 170, 'Clifton': 250 }

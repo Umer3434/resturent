@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { AREAS, DEALS, GALLERY, SAMPLE_MENU, fmtDate, loadOrders, notify, rs, saveOrder, supabase, type CartLine, type ContentItem, type Deal, type MenuItem, type Notif, type Order, type Review, type Settings } from './lib'
+import { AREAS, DEALS, GALLERY, SAMPLE_BLOG, SAMPLE_CHEFS, SAMPLE_MENU, SAMPLE_REVIEWS, fmtDate, loadOrders, notify, rs, saveOrder, supabase, type CartLine, type ContentItem, type Deal, type MenuItem, type Notif, type Order, type Review, type Settings } from './lib'
 
 export type Ctx = { menu: MenuItem[]; cart: CartLine[]; add: (i: MenuItem, size: string, opts?: { unit: number; label: string; qty: number }) => void; openCart: () => void; userEmail: string; setQty: (idx: number, q: number) => void; clear: () => void; deals: Deal[]; content: ContentItem[]; reviews: Review[]; settings: Settings | null }
 let ctx: Ctx
@@ -34,20 +34,21 @@ export function CustomerLayout() {
   ctx = { menu, cart, deals, content, reviews, settings, add, openCart: () => setDrawer(true), userEmail, setQty: (idx, q) => setCart(c => q <= 0 ? c.filter((_, i) => i !== idx) : c.map((l, i) => i === idx ? { ...l, qty: q } : l)), clear: () => setCart([]) }
   const count = cart.reduce((s, l) => s + l.qty, 0)
   return <div>
-    <div className="topbar"><span>📍 {settings?.address || 'Shop 12, Main Boulevard, Gulshan-e-Iqbal, Karachi'}</span><span>📞 {settings?.phone || '0300-0000000'} · Open {settings?.opening_hours || '12 PM – 2 AM'}</span><span className="socials"><a href="#" aria-label="Facebook">f</a><a href="#" aria-label="Instagram">◎</a><a href="#" aria-label="TikTok">♪</a></span></div>
+    <div className="topbar"><span>{settings?.address || 'Shop 12, Main Boulevard, Gulshan-e-Iqbal, Karachi'}</span><span>{settings?.phone || '0300-0000000'} · Open {settings?.opening_hours || '12 PM – 2 AM'}</span><span className="socials"><a href="#" aria-label="Facebook">f</a><a href="#" aria-label="Instagram">◎</a><a href="#" aria-label="TikTok">♪</a></span></div>
     <header className="nav">
       <nav className="navlinks">{[['Home','/customer'],['Menu','/customer/menu'],['Deals','/customer/deals'],['Gallery','/customer/gallery'],['Contact','/customer/contact']].map(([t,p]) => <NavLink key={p} to={p} end={p==='/customer'}>{t}</NavLink>)}</nav>
       <Link to="/customer" className="logo"><span className="flame">🔥</span> SHOLA<em>PIZZA</em></Link>
-      <div className="navright"><form className="searchbox" onSubmit={e => { e.preventDefault(); location.href = '/customer/menu?q=' + encodeURIComponent(String(new FormData(e.currentTarget).get('q') || '')) }}><input name="q" placeholder="Search pizza..." /><button className="btn small" type="submit">🔍</button></form>
+      <div className="navright"><form className="searchbox" onSubmit={e => { e.preventDefault(); location.href = '/customer/menu?q=' + encodeURIComponent(String(new FormData(e.currentTarget).get('q') || '')) }}><input name="q" placeholder="Search pizza..." /><button className="btn small" type="submit" aria-label="Search">⌕</button></form>
       
-      {userEmail ? <Link to="/customer/account">👤 {userEmail.split('@')[0]}</Link> : <Link to="/customer/login">Login</Link>}
+      {userEmail ? <Link to="/customer/account">{userEmail.split('@')[0]}</Link> : <Link to="/customer/login">Login</Link>}
       <button className="cartbtn" onClick={() => setDrawer(true)}>Cart ({count})</button><Link to="/customer/menu" className="btn small">ORDER NOW</Link></div>
     </header>
     <Outlet />
     {drawer && <CartDrawer close={() => setDrawer(false)} />}
     <footer className="footer">
-      <div><div className="logo">🔥 SHOLA<em>PIZZA</em></div><p>{settings?.address || 'Shop 12, Main Boulevard, Gulshan-e-Iqbal, Karachi'}<br/>{settings?.phone || '0300-0000000'} · {settings?.opening_hours || '12 PM – 2 AM'} daily</p></div>
-      <div><h4>Explore</h4><Link to="/customer/menu">Menu</Link><Link to="/customer/deals">Deals</Link><Link to="/customer/gallery">Gallery</Link><Link to="/customer/contact">Contact</Link>
+      <div><div className="logo">🔥 SHOLA<em>PIZZA</em></div><p>{settings?.address || 'Shop 12, Main Boulevard, Gulshan-e-Iqbal, Karachi'}<br/>{settings?.phone || '0300-0000000'}</p><span className="socials"><a href="#" aria-label="Facebook">f</a><a href="#" aria-label="Instagram">◎</a><a href="#" aria-label="TikTok">♪</a></span></div>
+      <div><h4>Explore</h4><Link to="/customer/menu">Menu</Link><Link to="/customer/deals">Deals</Link><Link to="/customer/gallery">Gallery</Link><Link to="/customer/contact">Contact</Link></div>
+      <div><h4>Opening Hours</h4><p>{settings?.opening_hours || '12 PM – 2 AM'}<br/>Every day</p>
       <h4>Policies</h4><details><summary>Privacy Policy</summary><p>We only collect your name, phone and address for your order. Your data is never sold.</p></details>
       <details><summary>Terms</summary><p>Preparation starts after your order is confirmed. Delivery time depends on your area.</p></details>
       <details><summary>Refund Policy</summary><p>For a wrong or poor order, contact us the same day for a replacement or refund.</p></details></div>
@@ -96,15 +97,19 @@ function CartDrawer({ close }: { close: () => void }) {
 export function Home() {
   const { menu, deals, content, reviews, settings } = useCtx()
   const heroes = content.filter(c => c.type === 'hero'); const ticker = content.find(c => c.type === 'ticker')
-  const chefs = content.filter(c => c.type === 'chef'); const gallery = content.filter(c => c.type === 'gallery'); const blog = content.filter(c => c.type === 'blog')
+  const chefRows = content.filter(c => c.type === 'chef'); const chefs = chefRows.length ? chefRows : SAMPLE_CHEFS; const gallery = content.filter(c => c.type === 'gallery'); const blogRows = content.filter(c => c.type === 'blog'); const blog = blogRows.length ? blogRows : SAMPLE_BLOG
   const [slide, setSlide] = useState(0); const [cat, setCat] = useState('Pizzas'); const [sel, setSel] = useState<MenuItem | null>(null); const [revIdx, setRevIdx] = useState(0)
-  const slides = heroes.length ? heroes : [{ id: 'x', type: 'hero', title: 'SHOLA HOT. PIZZA PERFECT.', subtitle: 'Karachi · Hot & Fresh', body: 'Hand-tossed dough, smoky tikka, loaded cheese — delivered hot to your door.', image: '', active: true, sort_order: 1 }]
+  const slides = heroes.length ? heroes : [
+    { id: 'x1', type: 'hero', title: 'SHOLA HOT. PIZZA PERFECT.', subtitle: 'Karachi · Hot & Fresh', body: 'Hand-tossed dough, smoky tikka, loaded cheese — delivered hot to your door.', image: '', active: true, sort_order: 1 },
+    { id: 'x2', type: 'hero', title: 'STONE BAKED. LOADED CHEESE.', subtitle: 'Fresh From The Oven', body: 'Real flame, blistered crust and cheese on every slice, baked to order.', image: '', active: true, sort_order: 2 },
+    { id: 'x3', type: 'hero', title: 'HOT DEALS. FREE DELIVERY.', subtitle: 'On Orders Over Rs. 2,500', body: 'Family Feast, Duo Deal and Solo Treat — big taste, honest prices.', image: '', active: true, sort_order: 3 }]
   const hero = slides[slide % slides.length]
   const cats = Array.from(new Set(menu.map(m => m.category)))
   const catItems = menu.filter(m => m.category === cat)
-  const shownReviews = reviews.length ? reviews : []
+  const shownReviews = reviews.length ? reviews : SAMPLE_REVIEWS
   const rev = shownReviews[revIdx % Math.max(1, shownReviews.length)]
   const areas = settings?.delivery_areas?.map(a => a.name) || Object.keys(AREAS)
+  useEffect(() => { const t = setInterval(() => setSlide(v => v + 1), 4500); return () => clearInterval(t) }, [])
   return <main>
     <section className="hero"><div className="herogrid">
       {(gallery.length ? gallery.slice(0, 6).map(g => g.image) : GALLERY).slice(0, 3).map((g, i) => <img key={'l'+i} className={'heroimg hi'+i} src={g} alt="Shola Pizza" />)}
@@ -117,30 +122,30 @@ export function Home() {
     <section className="section center whatwedo"><Label>What We Do</Label>
       <h2 className="bigline">We bake <img className="inlinephoto" src={GALLERY[0]} alt="" /> fresh dough, fire it <img className="inlinephoto" src={GALLERY[1]} alt="" /> hot &amp; deliver <span>fast.</span></h2>
       <Link className="playbtn" to="/customer/gallery" aria-label="Watch our story">▶</Link>
-      <div className="grid4">{[['🛵','Free Delivery', 'On orders over Rs. 2,500'], ['🛡','100% Safe', 'Sealed, hygienic packing'], ['👨‍🍳','Professional Chefs', 'Trained pizza makers'], ['🔥','Perfect Baking', 'Stone-baked every time']].map(([ic,t, d]) => <div className="feature iconfeature" key={t}><div className="featureicon">{ic}</div><h3>{t}</h3><p>{d}</p></div>)}</div></section>
+      <div className="grid4">{[['➤','Free Delivery', 'On orders over Rs. 2,500'], ['✚','100% Safe', 'Sealed, hygienic packing'], ['♨','Professional Chefs', 'Trained pizza makers'], ['✦','Perfect Baking', 'Stone-baked every time']].map(([ic,t, d]) => <div className="feature iconfeature" key={t}><div className="featureicon">{ic}</div><h3>{t}</h3><p>{d}</p></div>)}</div></section>
     <section className="section alt center"><Label>Our Iconic Pizzas</Label><h2>Most loved <span>at Shola</span></h2>
       <div className="carousel">{menu.filter(m => m.category === 'Pizzas').slice(0, 3).map(i => <ItemCard key={i.id} item={i} />)}</div>
       <Link className="btn" to="/customer/menu">View More</Link></section>
     <section className="section"><Label>Explore Our Menu</Label><h2>Explore <span>the menu</span></h2>
       <div className="row wrap">{cats.map(c => <button key={c} className={'tab' + (cat === c ? ' active' : '')} onClick={() => { setCat(c); setSel(null) }}>{c}</button>)}</div>
       <div className="menulist"><div>{catItems.map(m => <div className="menurow" key={m.id} onClick={() => setSel(m)}><div><strong>{m.name}</strong><p>{m.description}</p></div><span className="leader" /><strong>{rs(m.price)}</strong></div>)}</div>
-      <div>{(sel || catItems[0]) && <><img className="bigphoto" src={(sel || catItems[0]).image} alt={(sel || catItems[0]).name} /><ItemCard item={sel || catItems[0]} /></>}</div></div></section>
+      <div className="selecteditem">{(sel || catItems[0]) && <><img className="bigphoto" src={(sel || catItems[0]).image} alt={(sel || catItems[0]).name} /><ItemCard item={sel || catItems[0]} /></>}</div></div></section>
     <section className="section"><div className="band"><Label>Order Now</Label><h2>Delivery or Pickup?</h2>
       <div className="row center wrap"><select id="home-area">{areas.map(a => <option key={a}>{a}</option>)}</select><Link className="btn big ghost" to="/customer/menu">Order from Menu</Link></div></div></section>
-    <section className="section alt center"><Label>Meet Our Chefs</Label><h2>Shola ke <span>ustaad</span></h2>
+    <section className="section alt center"><Label>Meet Our Chefs</Label><h2>Meet the <span>masters</span></h2>
       <div className="grid4">{chefs.slice(0, 4).map(c => <article className="card" key={c.id}><div className="imgwrap"><img src={c.image} alt={c.title} /></div><h3>{c.title}</h3><p className="label">{c.subtitle}</p><p>{c.body}</p></article>)}</div></section>
     <section className="section slate"><div className="slategrid"><div><Label>Why Shola</Label><h2>Fire in <span>every bite</span></h2>
       <div className="grid3">{[['♨ Stone Baked', 'Real flame flavour'], ['◐ Loaded Cheese', 'Loaded on every slice'], ['◷ 35 Min Delivery', 'Hot at your door'], ['✦ Great Value', 'Deals every day']].map(([t, d]) => <div className="feature" key={t}><h3>{t}</h3><p>{d}</p></div>)}</div>
       <Link className="btn big" to="/customer/menu">View Our Menu</Link></div>
       <img src={gallery[0]?.image || GALLERY[0]} alt="Shola Pizza" /></div></section>
-    <section className="section"><div className="menulist"><div className="gallerycollage">{(gallery.length ? gallery.slice(0, 5) : []).map((g, i) => <img key={g.id} className={i === 2 ? 'tall' : ''} src={g.image} alt={g.title} />)}</div>
-      <div><Label>Gallery</Label><h2>Oven se <span>seedha</span></h2><p>Every pizza is made fresh to order. What you see is what you get.</p><Link className="btn" to="/customer/gallery">Full Gallery</Link></div></div></section>
+    <section className="section"><div className="menulist"><div className="gallerycollage">{(gallery.length ? gallery.slice(0, 5).map(g => ({ src: g.image, alt: g.title })) : GALLERY.slice(0, 5).map(src => ({ src, alt: 'Shola Pizza' }))).map((g, i) => <img key={i} className={i === 2 ? 'tall' : ''} src={g.src} alt={g.alt} />)}</div>
+      <div><Label>Gallery</Label><h2>Fresh from <span>the oven</span></h2><p>Every pizza is made fresh to order. What you see is what you get.</p><Link className="btn" to="/customer/gallery">Full Gallery</Link></div></div></section>
     <section className="section alt center"><Label>Customer Reviews</Label><h2>Karachi <span>loves Shola</span></h2>
-      {rev ? <div className="feature narrow" style={{ margin: 'auto' }}><p className="stars">{'★'.repeat(rev.rating)}{'☆'.repeat(5 - rev.rating)}</p><p>“{rev.body}”</p><strong>{rev.customer_name}</strong>
-        <div className="row center"><button className="btn small" onClick={() => setRevIdx(revIdx - 1)}>←</button><button className="btn small" onClick={() => setRevIdx(revIdx + 1)}>→</button></div></div>
-      : <p className="empty">Reviews are coming soon.</p>}</section>
-    <section className="section"><Label>Food Blog</Label><h2>Shola <span>stories</span></h2>
-      <div className="grid3">{blog.slice(0, 2).map(c => <article className="card dealbanner" key={c.id}><img src={c.image} alt={c.title} /><div><p className="label">{c.subtitle}</p><h3>{c.title}</h3><p>{c.body}</p></div></article>)}</div></section>
+      {rev ? <div className="feature reviewcard"><p className="stars">{'★'.repeat(rev.rating)}{'☆'.repeat(5 - rev.rating)}</p><p>“{rev.body}”</p><strong>{rev.customer_name}</strong>{!reviews.length && <p className="note">Sample review</p>}
+        <div className="row center"><button className="revnav" aria-label="Previous review" onClick={() => setRevIdx(revIdx - 1)}>←</button><button className="revnav" aria-label="Next review" onClick={() => setRevIdx(revIdx + 1)}>→</button></div></div>
+      : null}</section>
+    <section className="section"><Label>Food Blog</Label><h2>From our <span>kitchen</span></h2>
+      <div className="grid2">{blog.slice(0, 2).map(c => <article className="card dealbanner" key={c.id}><img src={c.image} alt={c.title} /><div><p className="label">{c.subtitle}</p><h3>{c.title}</h3><p>{c.body}</p></div></article>)}</div></section>
     <section className="section alt center"><Label>Most Popular Deals</Label><h2>Deals that <span>save more</span></h2>
       <div className="grid3">{deals.slice(0, 3).map(d => <article className="card dealbanner" key={d.id}><img src={d.image} alt={d.name} /><div><h3>{d.name}</h3><p>{d.description}</p><strong>{rs(d.price)}</strong></div></article>)}</div>
       <Link className="btn" to="/customer/deals">View All Deals</Link></section>
@@ -156,10 +161,10 @@ export function Menu() {
 }
 export function Deals() { const { deals } = useCtx(); return <main className="section"><Label>Hot Deals</Label><h2>Save big, <span>eat bigger</span></h2><div className="grid3">{deals.map(d => <article className="card" key={d.id}><div className="imgwrap"><img src={d.image} alt={d.name} /></div><h3>{d.name}</h3><p>{d.description}</p><strong>{rs(d.price)}</strong><Link className="btn" to="/customer/menu">Order Now</Link></article>)}</div><p className="note">Apply your promo code in the cart — the discount is checked there.</p></main> }
 export function Gallery() { const { content } = useCtx(); const pics = content.filter(c => c.type === 'gallery'); return <main className="section"><Label>Gallery</Label><h2>Fresh from <span>the oven</span></h2><div className="gallery">{pics.length ? pics.map(c => <img key={c.id} src={c.image} alt={c.title} loading="lazy" />) : GALLERY.map((g,i) => <img key={i} src={g} alt="Shola Pizza gallery" loading="lazy" />)}</div></main> }
-export function Chefs() { const { content } = useCtx(); const chefs = content.filter(c => c.type === 'chef'); return <main className="section"><Label>Meet Our Chefs</Label><h2>Shola ke <span>ustaad</span></h2><div className="grid4">{chefs.map(c => <article className="card" key={c.id}><div className="imgwrap"><img src={c.image} alt={c.title} /></div><h3>{c.title}</h3><p className="label">{c.subtitle}</p><p>{c.body}</p></article>)}</div>{!chefs.length && <p className="empty">Chefs are coming soon.</p>}</main> }
-export function Blog() { const { content } = useCtx(); const posts = content.filter(c => c.type === 'blog'); return <main className="section"><Label>Food Blog</Label><h2>Shola <span>stories</span></h2><div className="grid3">{posts.map(c => <article className="card" key={c.id}><div className="imgwrap"><img src={c.image} alt={c.title} /></div><p className="label">{c.subtitle}</p><h3>{c.title}</h3><p>{c.body}</p></article>)}</div>{!posts.length && <p className="empty">Blog posts are coming soon.</p>}</main> }
-export function ReviewsPage() { const { reviews } = useCtx(); const avg = reviews.length ? (reviews.reduce((s,r) => s+r.rating,0)/reviews.length).toFixed(1) : '—'
-  return <main className="section"><Label>Customer Reviews</Label><h2>{avg} ★ <span>average rating</span></h2><div className="grid3">{reviews.map(r => <div className="feature" key={r.id}><p className="stars">{'★'.repeat(r.rating)}{'☆'.repeat(5-r.rating)}</p><strong>{r.headline}</strong><p>“{r.body}”</p><strong>{r.customer_name}</strong>{r.reply && <p><b>Shop reply:</b> {r.reply}</p>}</div>)}</div>{!reviews.length && <p className="empty">No reviews yet. After your order is delivered, leave a review from the Track page.</p>}</main> }
+export function Chefs() { const { content } = useCtx(); const chefs = content.filter(c => c.type === 'chef'); return <main className="section"><Label>Meet Our Chefs</Label><h2>Meet the <span>masters</span></h2><div className="grid4">{chefs.map(c => <article className="card" key={c.id}><div className="imgwrap"><img src={c.image} alt={c.title} /></div><h3>{c.title}</h3><p className="label">{c.subtitle}</p><p>{c.body}</p></article>)}</div></main> }
+export function Blog() { const { content } = useCtx(); const posts = content.filter(c => c.type === 'blog'); return <main className="section"><Label>Food Blog</Label><h2>From our <span>kitchen</span></h2><div className="grid3">{posts.map(c => <article className="card" key={c.id}><div className="imgwrap"><img src={c.image} alt={c.title} /></div><p className="label">{c.subtitle}</p><h3>{c.title}</h3><p>{c.body}</p></article>)}</div></main> }
+export function ReviewsPage() { const { reviews: realReviews } = useCtx(); const reviews = realReviews.length ? realReviews : SAMPLE_REVIEWS; const avg = (reviews.reduce((s,r) => s+r.rating,0)/reviews.length).toFixed(1)
+  return <main className="section"><Label>Customer Reviews</Label><h2>{avg} ★ <span>average rating</span></h2><div className="grid3">{reviews.map(r => <div className="feature" key={r.id}><p className="stars">{'★'.repeat(r.rating)}{'☆'.repeat(5-r.rating)}</p><strong>{r.headline}</strong><p>“{r.body}”</p><strong>{r.customer_name}</strong>{r.reply && <p><b>Shop reply:</b> {r.reply}</p>}</div>)}</div>{!realReviews.length && <p className="note">Sample reviews shown until customer reviews are published.</p>}</main> }
 export function Notifications() { const [phone, setPhone] = useState(localStorage.getItem('shola-phone') || ''); const [list, setList] = useState<Notif[]>([]); const [msg, setMsg] = useState('')
   const load = async () => { localStorage.setItem('shola-phone', phone); if (!supabase) { setMsg('Updates ke liye Supabase needs to be connected.'); return }
     const { data } = await supabase.rpc('my_notifications', { p_phone: phone.trim() })
