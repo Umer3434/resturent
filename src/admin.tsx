@@ -20,7 +20,7 @@ const PAGES: [string, string, string[]][] = [
 ]
 const can = (roles: string[]) => roles.includes(myRole())
 function Guard({ roles, children }: { roles: string[]; children: ReactNode }) {
-  if (!can(roles)) return <><p className="label">Access Denied</p><h2>Ye page tumhare <span>role</span> ke liye nahi hai</h2><p>Tumhara role: <b>{myRole()}</b>. Owner se rabta karo agar access chahiye.</p></>
+  if (!can(roles)) return <><p className="label">Access Denied</p><h2>Not for <span>your role</span></h2><p>Your role: <b>{myRole()}</b>. Contact the Owner if you need access.</p></>
   return <>{children}</>
 }
 const Head = ({ label, title }: { label: string; title: string }) => <><p className="label">{label}</p><h2>{title}</h2></>
@@ -47,31 +47,31 @@ export function AdminLayout() {
   useEffect(() => { check() }, [])
 
   if (state === 'loading') return <main className="section narrow center"><p>Loading admin...</p></main>
-  if (state === 'setup') return <main className="section narrow"><p className="label">Admin Setup</p><h2>Supabase connect <span>karna hai</span></h2>
-    <div className="feature"><p>Admin panel abhi setup mode mein hai kyunke Supabase ki keys nahi mili. Customer panel sample menu ke sath chal raha hai.</p>
-    <ol><li>Supabase par free project banao</li><li><code>supabase/schema.sql</code> SQL Editor mein run karo</li><li>Vercel mein <code>VITE_SUPABASE_URL</code> aur <code>VITE_SUPABASE_ANON_KEY</code> add karo</li><li>Redeploy karo, phir yahan Owner login ayega</li></ol>
+  if (state === 'setup') return <main className="section narrow"><p className="label">Admin Setup</p><h2>Connect <span>Supabase</span></h2>
+    <div className="feature"><p>The admin panel is in setup mode because the Supabase keys were not found. The customer panel runs with the sample menu.</p>
+    <ol><li>Create a free Supabase project</li><li><code>supabase/schema.sql</code> run in the SQL Editor</li><li>Vercel mein <code>VITE_SUPABASE_URL</code> aur <code>VITE_SUPABASE_ANON_KEY</code> add</li><li>Redeploy, then Owner login appears here</li></ol>
     <p>Poori guide: <b>PUBLISH-GUIDE.md</b></p></div></main>
-  if (state === 'denied') return <main className="section narrow center"><h2>Access Denied</h2><p>Ye account team member nahi hai.</p><button className="btn" onClick={async () => { await supabase?.auth.signOut(); location.reload() }}>Sign Out</button></main>
+  if (state === 'denied') return <main className="section narrow center"><h2>Access Denied</h2><p>This account is not a team member.</p><button className="btn" onClick={async () => { await supabase?.auth.signOut(); location.reload() }}>Sign Out</button></main>
   if (state === 'login') return <main className="section narrow"><p className="label">Shola Pizza Admin</p><h2>Team <span>Login</span></h2>
-    <form className="form" onSubmit={async e => { e.preventDefault(); setErr(''); const { error } = await supabase!.auth.signInWithPassword({ email, password }); if (error) setErr('Email ya password ghalat hai.'); else check() }}>
+    <form className="form" onSubmit={async e => { e.preventDefault(); setErr(''); const { error } = await supabase!.auth.signInWithPassword({ email, password }); if (error) setErr('Email or password is incorrect.'); else check() }}>
       <input type="email" required placeholder="Admin email" value={email} onChange={e => setEmail(e.target.value)} />
       <input type="password" required placeholder="Password (12+ characters)" value={password} onChange={e => setPassword(e.target.value)} />
       {err && <p className="err">{err}</p>}<button className="btn big">Login</button>
-      <p className="note">Koi default password nahi hai. Pehla Owner Supabase se banta hai — guide dekho.</p></form></main>
-  if (state === 'mfa-enroll') return <main className="section narrow"><p className="label">Two-Step Verification</p><h2>Authenticator <span>setup karo</span></h2>
-    {!qr ? <button className="btn big" onClick={async () => { const { data, error } = await supabase!.auth.mfa.enroll({ factorType: 'totp' }); if (error) setErr(error.message); else { setQr(data.totp.qr_code); setFactorId(data.id) } }}>Setup Shuru Karo</button>
-    : <><p>Google Authenticator / Authy app se ye QR scan karo, phir 6-digit code likho:</p><img src={qr} alt="TOTP QR" className="qr" />
-      <form className="form" onSubmit={async e => { e.preventDefault(); const { data: ch, error: e1 } = await supabase!.auth.mfa.challenge({ factorId }); if (e1) return setErr(e1.message); const { error } = await supabase!.auth.mfa.verify({ factorId, challengeId: ch.id, code }); if (error) setErr('Code ghalat hai.'); else check() }}>
+      <p className="note">There is no default password. The first Owner is created in Supabase — see the guide.</p></form></main>
+  if (state === 'mfa-enroll') return <main className="section narrow"><p className="label">Two-Step Verification</p><h2>Set up <span>authenticator</span></h2>
+    {!qr ? <button className="btn big" onClick={async () => { const { data, error } = await supabase!.auth.mfa.enroll({ factorType: 'totp' }); if (error) setErr(error.message); else { setQr(data.totp.qr_code); setFactorId(data.id) } }}>Start Setup</button>
+    : <><p>Scan this QR with Google Authenticator / Authy, then enter the 6-digit code:</p><img src={qr} alt="TOTP QR" className="qr" />
+      <form className="form" onSubmit={async e => { e.preventDefault(); const { data: ch, error: e1 } = await supabase!.auth.mfa.challenge({ factorId }); if (e1) return setErr(e1.message); const { error } = await supabase!.auth.mfa.verify({ factorId, challengeId: ch.id, code }); if (error) setErr('Incorrect code.'); else check() }}>
       <input required placeholder="6-digit code" value={code} onChange={e => setCode(e.target.value)} /><button className="btn big">Verify & Activate</button></form></>}
     {err && <p className="err">{err}</p>}</main>
   if (state === 'mfa-verify') return <main className="section narrow"><p className="label">Two-Step Verification</p><h2>Code <span>likho</span></h2>
-    <form className="form" onSubmit={async e => { e.preventDefault(); const { data: ch, error: e1 } = await supabase!.auth.mfa.challenge({ factorId }); if (e1) return setErr(e1.message); const { error } = await supabase!.auth.mfa.verify({ factorId, challengeId: ch.id, code }); if (error) setErr('Code ghalat hai.'); else check() }}>
+    <form className="form" onSubmit={async e => { e.preventDefault(); const { data: ch, error: e1 } = await supabase!.auth.mfa.challenge({ factorId }); if (e1) return setErr(e1.message); const { error } = await supabase!.auth.mfa.verify({ factorId, challengeId: ch.id, code }); if (error) setErr('Incorrect code.'); else check() }}>
       <input required placeholder="6-digit authenticator code" value={code} onChange={e => setCode(e.target.value)} />{err && <p className="err">{err}</p>}<button className="btn big">Verify</button></form></main>
 
   return <div className="adminshell">
     <aside className="sidebar"><div className="logo">🔥 SHOLA<em>ADMIN</em></div><p className="note">{team?.email}<br /><b>{team?.role}</b></p>
       {PAGES.filter(([, , roles]) => can(roles)).map(([t, p]) => <NavLink key={p} to={p} end={p === '/admin'}>{t}</NavLink>)}
-      <Link to="/customer">Customer Panel Dekho</Link>
+      <Link to="/customer">View Customer Panel</Link>
       <button className="btn ghost" onClick={async () => { await supabase?.auth.signOut(); nav('/admin'); location.reload() }}>Sign Out</button></aside>
     <main className="adminmain"><Outlet /></main></div>
 }
@@ -114,7 +114,7 @@ export function Dashboard() {
     {best.length ? best.map(([name, qty]) => <div className="line" key={name}><span>{name}</span><strong>{qty} sold</strong></div>) : <p className="empty">Abhi sales data nahi.</p>}
     <h3>Recent Orders</h3>
     {orders.slice(0, 5).map(o => <div className="line" key={o.id}><span>{o.id} · {o.customer}</span><span>{o.status}</span><strong>{rs(o.total)}</strong></div>)}
-    {!orders.length && <p className="empty">Abhi koi order nahi.</p>}</Guard>
+    {!orders.length && <p className="empty">No orders yet.</p>}</Guard>
 }
 
 export function AdminOrders() {
@@ -131,11 +131,11 @@ export function AdminOrders() {
   return <Guard roles={['Owner', 'Manager', 'Order Staff']}><Head label="Orders" title="Live Orders" />
     <div className="row wrap"><input placeholder="Search order / name / phone" value={q} onChange={e => setQ(e.target.value)} />
       <select value={filter} onChange={e => setFilter(e.target.value)}><option>All</option>{ORDER_STATUSES.map(s => <option key={s}>{s}</option>)}</select>
-      <button className="btn small" onClick={load}>Refresh</button><span className="note">Har 10 second khud refresh hota hai</span></div>
+      <button className="btn small" onClick={load}>Refresh</button><span className="note">Auto-refreshes every 10 seconds</span></div>
     {msg && <p className="ok">{msg}</p>}
     {receipt && <div className="feature receipt"><h3>Receipt — {receipt.id}</h3><p>{receipt.customer} · {receipt.phone}<br />{receipt.address}<br />{receipt.items}<br />{receipt.payment} · {receipt.payment_status || 'Pending'} · {fmtDate(receipt.created_at)}</p>
       {receipt.subtotal ? <p>Subtotal {rs(receipt.subtotal)} · Discount −{rs(receipt.discount || 0)} · Delivery {rs(receipt.delivery_charge || 0)}</p> : null}
-      <h3>Total {rs(receipt.total)}</h3><button className="btn small" onClick={() => window.print()}>Print</button> <button className="btn small ghost" onClick={() => setReceipt(null)}>Band Karo</button></div>}
+      <h3>Total {rs(receipt.total)}</h3><button className="btn small" onClick={() => window.print()}>Print</button> <button className="btn small ghost" onClick={() => setReceipt(null)}>Close</button></div>}
     {list.map(o => <div className="feature" key={o.id}><div className="row between"><strong>{o.id} · {o.customer}</strong><strong>{rs(o.total)}</strong></div>
       <p>{o.items}</p><p>{o.phone} · {o.address} · {o.payment} ({o.payment_status || 'Pending'}) · {o.order_type || 'Delivery'} · {fmtDate(o.created_at)}</p>
       <div className="row wrap">
@@ -195,7 +195,7 @@ export function AdminDeals() {
   const promoPatch = async (p: Promo, fields: Partial<Promo>) => { const { error } = await supabase!.from('promo_codes').update(fields).eq('id', p.id); setMsg(error ? error.message : p.code + ' update ✓'); load() }
   return <Guard roles={['Owner', 'Manager']}><Head label="Deals & Promos" title="Deals aur Promo Codes" />{msg && <p className="ok">{msg}</p>}
     <h3>Deals</h3>
-    <form className="form feature" onSubmit={dealAdd}><input name="name" required placeholder="Deal name" /><input name="description" placeholder="Deal mein kya hai" />
+    <form className="form feature" onSubmit={dealAdd}><input name="name" required placeholder="Deal name" /><input name="description" placeholder="What is in the deal" />
       <div className="row wrap"><input name="price" type="number" required placeholder="Price (Rs.)" /><input name="image" placeholder="Photo URL" /></div><button className="btn">Add Deal</button></form>
     {deals.map((d, i) => { const set = (patch: Partial<Deal>) => setDeals(ds => ds.map((x, j) => j === i ? { ...x, ...patch } : x))
       return <div className="line" key={d.id}>{d.image && <img className="thumb" src={d.image} alt={d.name} />}<input value={d.name} onChange={e => set({ name: e.target.value })} />
@@ -241,7 +241,7 @@ export function AdminReports() {
     <div className="grid3"><div className="feature"><h3>{list.length}</h3><p>Orders</p></div><div className="feature"><h3>{rs(sales)}</h3><p>Sales</p></div>
       <div className="feature"><h3>{list.length ? rs(Math.round(sales / Math.max(1, liveOrders(list).length))) : rs(0)}</h3><p>Average order</p></div></div>
     <h3>Din ke hisab se sales</h3>
-    {byDay.length ? <div className="chart">{byDay.slice(-14).map(([d, v]) => <div className="barwrap" key={d}><div className="bar" style={{ height: `${Math.max(4, (v / max) * 140)}px` }} title={rs(v)} /><span>{d}</span><small>{rs(v)}</small></div>)}</div> : <p className="empty">Is period mein sales nahi.</p>}
+    {byDay.length ? <div className="chart">{byDay.slice(-14).map(([d, v]) => <div className="barwrap" key={d}><div className="bar" style={{ height: `${Math.max(4, (v / max) * 140)}px` }} title={rs(v)} /><span>{d}</span><small>{rs(v)}</small></div>)}</div> : <p className="empty">No sales in this period.</p>}
     {list.map(o => <div className="line" key={o.id}><span>{o.id} · {o.customer} · {fmtDate(o.created_at)}</span><span>{o.payment} · {o.status}</span><strong>{rs(o.total)}</strong></div>)}</Guard>
 }
 
@@ -282,7 +282,7 @@ export function AdminReviews() {
         {r.status !== 'Approved' && <button className="btn small" onClick={() => patch(r, { status: 'Approved' })}>Approve</button>}
         {r.status !== 'Hidden' && <button className="btn small ghost" onClick={() => patch(r, { status: 'Hidden' })}>Hide</button>}
         <button className="btn small ghost" onClick={async () => { if (confirm('Review delete?')) { await supabase!.from('reviews').delete().eq('id', r.id); load() } }}>Delete</button></div></div>)}
-    {!list.length && <p className="empty">Is filter mein reviews nahi.</p>}</Guard>
+    {!list.length && <p className="empty">No reviews in this filter.</p>}</Guard>
 }
 
 const CONTENT_TYPES: [string, string][] = [['hero', 'Hero Slides'], ['ticker', 'Ticker'], ['chef', 'Chefs'], ['gallery', 'Gallery'], ['blog', 'Blog']]
@@ -296,17 +296,17 @@ export function AdminContent() {
     setMsg(error ? error.message : 'Content add ho gaya ✓'); if (!error) { load(); e.currentTarget.reset() } }
   return <Guard roles={['Owner', 'Manager', 'Content Editor']}><Head label="Content" title="Website Content" />{msg && <p className="ok">{msg}</p>}
     <div className="row wrap">{CONTENT_TYPES.map(([t, label]) => <button key={t} className={'tab' + (type === t ? ' active' : '')} onClick={() => setType(t)}>{label}</button>)}</div>
-    <form className="form feature" onSubmit={add}><h3>Naya {type} add karo</h3><input name="title" required placeholder="Title" /><input name="subtitle" placeholder="Subtitle / role" />
+    <form className="form feature" onSubmit={add}><h3>Naya {type} add</h3><input name="title" required placeholder="Title" /><input name="subtitle" placeholder="Subtitle / role" />
       <textarea name="body" placeholder="Text / description" rows={3} /><input name="image" placeholder="Photo URL (https://...)" /><button className="btn">Add</button></form>
     {items.filter(c => c.type === type).map(c => { const i = items.indexOf(c); const set = (patch: Partial<ContentItem>) => setItems(cs => cs.map((x, j) => j === i ? { ...x, ...patch } : x))
       return <div className="feature" key={c.id}>{c.image && <img className="thumb big" src={c.image} alt={c.title} />}
         <div className="form"><input value={c.title} onChange={e => set({ title: e.target.value })} /><input value={c.subtitle} placeholder="Subtitle" onChange={e => set({ subtitle: e.target.value })} />
         <textarea value={c.body} rows={2} placeholder="Text" onChange={e => set({ body: e.target.value })} /><input value={c.image} placeholder="Photo URL" onChange={e => set({ image: e.target.value })} />
         <div className="row wrap"><label>Order <input type="number" value={c.sort_order} onChange={e => set({ sort_order: Number(e.target.value) })} /></label>
-        <label><input type="checkbox" checked={c.active} onChange={e => set({ active: e.target.checked })} /> Website par show karo</label>
+        <label><input type="checkbox" checked={c.active} onChange={e => set({ active: e.target.checked })} /> Show on website</label>
         <button className="btn small" onClick={() => save(c)}>Save</button>
         <button className="btn small ghost" onClick={async () => { if (confirm(c.title + ' delete?')) { await supabase!.from('content_items').delete().eq('id', c.id); load() } }}>Delete</button></div></div></div> })}
-    {!items.filter(c => c.type === type).length && <p className="empty">Is type mein content nahi. Upar se add karo.</p>}</Guard>
+    {!items.filter(c => c.type === type).length && <p className="empty">Is type mein content nahi. Upar se add.</p>}</Guard>
 }
 
 export function AdminSettings() {
@@ -336,13 +336,13 @@ export function AdminSettings() {
       <h3>Payment Methods</h3>
       {[['cod', 'Cash on Delivery'], ['jazzcash', 'JazzCash'], ['easypaisa', 'Easypaisa'], ['card', 'Debit/Credit Card']].map(([k, label]) =>
         <label key={k}><input type="checkbox" checked={!!payments[k]} onChange={e => setS({ ...s, payments: { ...payments, [k]: e.target.checked } })} /> {label}</label>)}
-      <p className="note">JazzCash/Easypaisa/Card ON karne se sirf option show hoga — asal online payment ke liye gateway keys server par lagani hongi, keys kabhi chat/WhatsApp mein mat bhejna. Gateway connect hue baghair koi order "Paid" mark nahi hoga.</p>
+      <p className="note">Turning JazzCash/Easypaisa/Card ON only shows the option — real online payment needs gateway keys on the server. Never send keys in chat/WhatsApp. No order is marked Paid without gateway verification.</p>
       <h3>Social Links</h3>
       <input name="instagram" placeholder="Instagram URL" defaultValue={s.social?.instagram || ''} />
       <input name="facebook" placeholder="Facebook URL" defaultValue={s.social?.facebook || ''} />
       <input name="whatsapp" placeholder="WhatsApp number/link" defaultValue={s.social?.whatsapp || ''} />
       <button className="btn big">Save Settings</button></form>
-    <div className="feature"><h3>Security</h3><p>Owner sab control karta hai. Har team member ka apna password + two-step verification lazmi hai. Password kabhi share mat karo. Team manage karne ke liye Team page dekho.</p></div></Guard>
+    <div className="feature"><h3>Security</h3><p>The Owner controls everything. Every team member has their own password + mandatory two-step verification. Never share passwords. Manage the team on the Team page.</p></div></Guard>
 }
 
 export function AdminTeam() {
@@ -356,8 +356,8 @@ export function AdminTeam() {
     const { error } = await supabase!.from('team_members').delete().eq('user_id', m.user_id); setMsg(error ? error.message : m.email + ' remove ho gaya'); audit(team?.email || '', 'Team remove', m.email); load() }
   return <Guard roles={['Owner']}><Head label="Team" title="Team Management (Owner Only)" />{msg && <p className="ok">{msg}</p>}
     <div className="feature"><h3>Naya member invite karna</h3><ol>
-      <li>Supabase Dashboard → <b>Authentication → Users → Add user</b>: member ki email + strong password (12+ characters), <b>Auto Confirm ON</b>. Password member ko private tareeqe se do, chat group mein nahi.</li>
-      <li>Phir Supabase <b>SQL Editor</b> mein ye query member ki email aur role se chalao:</li></ol>
+      <li>Supabase Dashboard → <b>Authentication → Users → Add user</b>: member email + strong password (12+ characters), <b>Auto Confirm ON</b>. Give the password to the member privately, never in a group chat.</li>
+      <li>Then run this query in the Supabase <b>SQL Editor</b> with the member email and role:</li></ol>
       <pre className="codeblock">{`insert into public.team_members (user_id, email, role, active)
 select id, email, 'Manager', true from auth.users where email = 'member@email.com'
 on conflict (user_id) do update set role = 'Manager', active = true;`}</pre>

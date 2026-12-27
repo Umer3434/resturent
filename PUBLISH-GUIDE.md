@@ -1,9 +1,9 @@
 # Shola Pizza — Publish / Update Guide (Roman Urdu)
 
-## ⭐ UPDATE (jo pehle se publish kar chuke hain — sirf 2 kaam)
-1. **Supabase** → SQL Editor → New query → nayi `supabase/schema.sql` poori paste karke **Run** karo. (Data, orders aur Owner login delete nahi hoga.)
-2. **GitHub** par apni usi repository (`resturent`) mein nayi zip ki saari files upload karke purani files **replace** kar do → Commit.
-3. Bas. **Vercel khud dobara deploy kar dega.** Login, password, two-step, data — sab waisa hi rahega. Kuch aur dobara nahi karna.
+## ⭐ UPDATE v3 — UI wapas original jaisi (sirf 1 kaam)
+Ye update sirf design/UI ka hai. **SQL dobara chalane ki zaroorat nahi.**
+1. **GitHub** par apni usi repository (`resturent`) mein **Add file → Upload files** se nayi zip ki saari files upload karke purani files **replace** kar do → **Commit changes**.
+2. Bas. **Vercel khud dobara deploy kar dega.** Login, password, two-step, data — sab waisa hi rahega.
 
 ---
 
