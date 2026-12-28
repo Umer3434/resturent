@@ -600,17 +600,16 @@ function PasswordlessAuth() {
     const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' })
     setBusy('')
     if (error) setErr(authError(error.message, 'Email')); else nav('/customer/account') }
-  const oauth = async (provider: 'google' | 'apple') => { setErr(''); setMsg('')
+  const oauth = async (provider: 'google') => { setErr(''); setMsg('')
     if (!supabase) { setErr('Accounts need Supabase connected. Guest checkout still works.'); return }
     setBusy(provider)
     const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + '/customer' } })
-    if (error) { setBusy(''); setErr(authError(error.message, provider === 'google' ? 'Google' : 'Apple')) } }
+    if (error) { setBusy(''); setErr(authError(error.message, 'Google')) } }
   return <main className="section narrow x-authpage"><Label>Customer Login</Label><h2>Welcome <span>back</span></h2>
-    <p className="note">No password needed. Continue with Google or Apple, or enter your email and we will send you a one-time code.</p>
+    <p className="note">No password needed. Continue with Google, or enter your email and we will send you a one-time code.</p>
     {!supabase && <p className="note">Accounts need Supabase connected. Guest checkout still works.</p>}
     <div className="x-oauthrow">
       <button type="button" className="x-oauthbtn" disabled={!!busy} onClick={() => oauth('google')}><span className="x-googleg" aria-hidden="true">G</span>{busy === 'google' ? 'Opening Google...' : 'Continue with Google'}</button>
-      <button type="button" className="x-oauthbtn" disabled={!!busy} onClick={() => oauth('apple')}><svg width="18" height="18" viewBox="0 0 384 512" fill="currentColor" aria-hidden="true"><path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg>{busy === 'apple' ? 'Opening Apple...' : 'Continue with Apple'}</button>
     </div>
     <p className="x-ordivider"><span>or with email code</span></p>
     {step === 'email'
