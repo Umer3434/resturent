@@ -1,9 +1,19 @@
+import { Component, type ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { Account, Blog, Cart, Checkout, Chefs, ForgotPassword, Login, Signup, Contact, CustomerLayout, Deals, Gallery, Home, Menu, Notifications, ReviewsPage, Track } from './customer'
 import { AdminActivity, AdminContent, AdminMyActivity, AdminNotifications, AdminSecurity, AdminCustomers, AdminDeals, AdminLayout, AdminMenu, AdminOrders, AdminReports, AdminReviews, AdminSettings, AdminTeam, Dashboard } from './admin'
 
+class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() {
+    if (this.state.failed) return <main className="section narrow center"><h2>Shola Pizza</h2><p>Something went wrong loading this page. Please reload.</p><button className="btn" onClick={() => location.reload()}>Reload</button></main>
+    return this.props.children
+  }
+}
+
 export default function App() {
-  return <Routes>
+  return <ErrorBoundary><Routes>
     <Route path="/" element={<Navigate to="/customer" replace />} />
     <Route path="/customer" element={<CustomerLayout />}>
       <Route index element={<Home />} />
@@ -42,5 +52,5 @@ export default function App() {
     </Route>
     <Route path="/admin/login" element={<Navigate to="/admin" replace />} />
     <Route path="*" element={<main className="section narrow center"><h2>404</h2><p>Page not found.</p><a className="btn" href="/customer">Customer Panel</a></main>} />
-  </Routes>
+  </Routes></ErrorBoundary>
 }

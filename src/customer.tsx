@@ -134,20 +134,20 @@ function CartDrawer({ close }: { close: () => void }) {
 }
 
 const Head = ({ label, children }: { label: string; children: any }) => <div className="x-head"><p className="x-label">{label}</p><h2 className="x-h2">{children}</h2></div>
-const Stars = ({ n = 5 }: { n?: number }) => <span className="x-stars">{'★'.repeat(n)}{'☆'.repeat(5 - n)}</span>
+const Stars = ({ n = 5 }: { n?: number }) => { const r = Math.max(0, Math.min(5, Math.round(n || 0))); return <span className="x-stars">{'★'.repeat(r)}{'☆'.repeat(5 - r)}</span> }
 
 export function Home() {
   const { menu, content, reviews, deals: ctxDeals, add } = useCtx()
   const [slide, setSlide] = useState(0); const [cat, setCat] = useState('Pizzas'); const [selName, setSelName] = useState('Chicken Tikka')
   const [orderType, setOrderType] = useState('Delivery'); const [area, setArea] = useState('Gulshan-e-Iqbal')
   const [iconicIdx, setIconicIdx] = useState(1); const [revQ, setRevQ] = useState(''); const [revSort, setRevSort] = useState('new'); const [helped, setHelped] = useState<Record<string, number>>({})
-  useEffect(() => { const t = setInterval(() => setSlide(v => (v + 1) % Math.max(1, slides.length)), 5000); return () => clearInterval(t) }, [])
   const heroDb = content.filter(x => x.type === 'hero')
-  const slides = heroDb.length ? heroDb.map(x => ({ eyebrow: x.subtitle, l1: x.title, l2: x.body })) : [
+  const slides = heroDb.length >= 3 ? heroDb.map(x => ({ eyebrow: x.subtitle, l1: x.title, l2: x.body })) : [
     { eyebrow: "KARACHI'S STONE-BAKED FAVOURITE", l1: 'TASTE THE FIRE,', l2: 'LOVE EVERY SLICE' },
     { eyebrow: '24-Hour Fermented Dough', l1: 'Real Smoke.', l2: 'Real Shola.' },
     { eyebrow: 'Hot Deals Every Day', l1: 'Family Feast', l2: 'From Rs. 3,499' }]
-  const s = slides[slide]
+  useEffect(() => { setSlide(0); if (slides.length < 2) return; const t = setInterval(() => setSlide(v => (v + 1) % slides.length), 5000); return () => clearInterval(t) }, [slides.length])
+  const s = slides[slide % slides.length] || slides[0]
   const img = (id: string) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=900&q=80`
   const P = { tikka: img('photo-1565299624946-b28f40a0ae38'), cheesepull: img('photo-1574071318508-1cdbab80d002'), margherita: img('photo-1571407970349-bc81e7e96d47'), bbq: img('photo-1604382354936-07c5d9983bd3'), wings: img('photo-1608039755401-742074f0548d'), veggie: img('photo-1511689660979-10d2b1aada49'), oven: img('photo-1513104890138-7c749659a591'), pepperoni: img('photo-1628840042765-356cda07504e'), special: img('photo-1593560708920-61dd98c46a4e') }
   const find = (name: string, price: number, image: string, description = ''): MenuItem => menu.find(m => m.name === name) || { id: name, name, description, price, category: 'Pizzas', image, available: true }
