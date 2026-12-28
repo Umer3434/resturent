@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { AREAS, DEALS, GALLERY, SAMPLE_BLOG, SAMPLE_CHEFS, SAMPLE_MENU, SAMPLE_REVIEWS, fmtDate, loadOrders, notify, rs, saveOrder, supabase, type CartLine, type ContentItem, type Deal, type MenuItem, type Notif, type Order, type Review, type Settings } from './lib'
+import { AREAS, calcTotals, DEALS, statusSteps, validatePromo, GALLERY, SAMPLE_BLOG, SAMPLE_CHEFS, SAMPLE_MENU, SAMPLE_REVIEWS, fmtDate, loadOrders, notify, rs, saveOrder, supabase, type CartLine, type ContentItem, type Deal, type MenuItem, type Notif, type Order, type Review, type Settings } from './lib'
 
 export type Ctx = { menu: MenuItem[]; cart: CartLine[]; add: (i: MenuItem, size: string, opts?: { unit: number; label: string; qty: number }) => void; openCart: () => void; userEmail: string; setQty: (idx: number, q: number) => void; clear: () => void; deals: Deal[]; content: ContentItem[]; reviews: Review[]; settings: Settings | null }
 let ctx: Ctx
@@ -9,11 +9,11 @@ export const useCtx = () => ctx
 const Ico = ({ d, size = 20 }: { d: string; size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 const Flame = ({ size = 22 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c1 3-1 4.5-2.2 6C8.6 9.4 8 10.6 8 12a4 4 0 0 0 8 0c0-1-.4-1.9-1-2.8-.3 1-.9 1.7-1.8 2.1C13.7 8.6 14.5 5 12 2zm0 20a7 7 0 0 1-7-7c0-2.4 1.1-4.3 2.4-6C8.9 7 10.4 5.2 10.8 2.6c2.9 1.7 4.6 4.4 4.9 7.2.5-.5.9-1.1 1.2-1.9 1.2 1.5 2.1 3.4 2.1 5.6a7 7 0 0 1-7 7.5z" /></svg>
 const Logo = () => <Link to="/customer" className="x-logo"><span className="x-logocircle"><Flame /></span><span className="x-logotext">SHOLA<em>PIZZA</em></span></Link>
-const Socials = () => <span className="x-socials">
-  <a href="#" aria-label="Facebook"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M14 9h3l-.5 3H14v10h-3.5V12H8V9h2.5V7c0-2.5 1.5-4 4-4H17v3h-1.8c-1 0-1.2.4-1.2 1.2V9z" /></svg></a>
-  <a href="#" aria-label="Instagram"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.2" cy="6.8" r="1" fill="currentColor" stroke="none" /></svg></a>
-  <a href="#" aria-label="Twitter"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M22 5.9c-.7.3-1.5.6-2.3.7a4 4 0 0 0 1.8-2.2c-.8.5-1.7.8-2.6 1a4.1 4.1 0 0 0-7 3.7A11.6 11.6 0 0 1 3.4 4.7a4.1 4.1 0 0 0 1.3 5.5c-.7 0-1.3-.2-1.9-.5v.1a4.1 4.1 0 0 0 3.3 4 4.2 4.2 0 0 1-1.9.1 4.1 4.1 0 0 0 3.8 2.8A8.3 8.3 0 0 1 2 18.4a11.7 11.7 0 0 0 6.3 1.8c7.5 0 11.7-6.3 11.7-11.7v-.5c.8-.6 1.5-1.3 2-2.1z" /></svg></a>
-  <a href="#" aria-label="YouTube"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M22 8.2a2.8 2.8 0 0 0-2-2C18.3 5.8 12 5.8 12 5.8s-6.3 0-8 .4a2.8 2.8 0 0 0-2 2A29 29 0 0 0 1.6 12 29 29 0 0 0 2 15.8a2.8 2.8 0 0 0 2 2c1.7.4 8 .4 8 .4s6.3 0 8-.4a2.8 2.8 0 0 0 2-2 29 29 0 0 0 .4-3.8 29 29 0 0 0-.4-3.8zM9.8 15.5v-7l6 3.5-6 3.5z" /></svg></a>
+const Socials = ({ social }: { social?: Record<string,string> } = {}) => <span className="x-socials">
+  <a href={social?.facebook || '#'} target={social?.facebook ? '_blank' : undefined} rel="noreferrer" aria-label="Facebook"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M14 9h3l-.5 3H14v10h-3.5V12H8V9h2.5V7c0-2.5 1.5-4 4-4H17v3h-1.8c-1 0-1.2.4-1.2 1.2V9z" /></svg></a>
+  <a href={social?.instagram || '#'} target={social?.instagram ? '_blank' : undefined} rel="noreferrer" aria-label="Instagram"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.2" cy="6.8" r="1" fill="currentColor" stroke="none" /></svg></a>
+  <a href={social?.twitter || '#'} target={social?.twitter ? '_blank' : undefined} rel="noreferrer" aria-label="Twitter"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M22 5.9c-.7.3-1.5.6-2.3.7a4 4 0 0 0 1.8-2.2c-.8.5-1.7.8-2.6 1a4.1 4.1 0 0 0-7 3.7A11.6 11.6 0 0 1 3.4 4.7a4.1 4.1 0 0 0 1.3 5.5c-.7 0-1.3-.2-1.9-.5v.1a4.1 4.1 0 0 0 3.3 4 4.2 4.2 0 0 1-1.9.1 4.1 4.1 0 0 0 3.8 2.8A8.3 8.3 0 0 1 2 18.4a11.7 11.7 0 0 0 6.3 1.8c7.5 0 11.7-6.3 11.7-11.7v-.5c.8-.6 1.5-1.3 2-2.1z" /></svg></a>
+  <a href={social?.youtube || '#'} target={social?.youtube ? '_blank' : undefined} rel="noreferrer" aria-label="YouTube"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M22 8.2a2.8 2.8 0 0 0-2-2C18.3 5.8 12 5.8 12 5.8s-6.3 0-8 .4a2.8 2.8 0 0 0-2 2A29 29 0 0 0 1.6 12 29 29 0 0 0 2 15.8a2.8 2.8 0 0 0 2 2c1.7.4 8 .4 8 .4s6.3 0 8-.4a2.8 2.8 0 0 0 2-2 29 29 0 0 0 .4-3.8 29 29 0 0 0-.4-3.8zM9.8 15.5v-7l6 3.5-6 3.5z" /></svg></a>
 </span>
 
 export function CustomerLayout() {
@@ -48,7 +48,7 @@ export function CustomerLayout() {
     <div className="x-topbar"><div className="x-wrap x-topbarin">
       <span className="x-topaddr">{settings?.address || 'Shop 12, Main Boulevard, Gulshan-e-Iqbal, Karachi'}</span>
       <span className="x-open"><i />Open now</span>
-      <span className="x-topright"><a href={'tel:' + (settings?.phone || '0300-0000000')}>{settings?.phone || '0300-0000000'}</a><Socials /></span>
+      <span className="x-topright"><a href={'tel:' + (settings?.phone || '0300-0000000')}>{settings?.phone || '0300-0000000'}</a><Socials social={settings?.social} /></span>
     </div></div>
     <header className="x-nav"><div className="x-wrap x-navin">
       <button className="x-burger" aria-label="Menu" onClick={() => setMobileOpen(!mobileOpen)}><Ico d="M4 7h16M4 12h16M4 17h16" /></button>
@@ -74,7 +74,7 @@ export function CustomerLayout() {
     {drawer && <CartDrawer close={() => setDrawer(false)} />}
     <footer className="x-footer"><div className="x-wrap">
       <div className="x-footgrid">
-        <div><Logo /><p>Stone-baked pizzas with a desi soul, fired fresh in Gulshan-e-Iqbal and delivered blazing hot across Karachi.</p><Socials /></div>
+        <div><Logo /><p>Stone-baked pizzas with a desi soul, fired fresh in Gulshan-e-Iqbal and delivered blazing hot across Karachi.</p><Socials social={settings?.social} /></div>
         <div><h4>VISIT US</h4><p>{settings?.address || 'Shop 12, Main Boulevard, Gulshan-e-Iqbal, Karachi'}<br />{settings?.phone || '0300-0000000'}</p>
           <nav className="x-footlinks">{links.map(([t, p]) => <Link key={p} to={p}>{t}</Link>)}<Link to="/customer/track">Track Order</Link><Link to="/customer/account">My Account</Link></nav></div>
         <div><h4>WORKING HOURS</h4>
@@ -91,43 +91,45 @@ export function CustomerLayout() {
     </div></footer>
   </div>
 }
-function Newsletter() { const [msg, setMsg] = useState(''); return <form className="x-news" onSubmit={async e => { e.preventDefault(); const email = new FormData(e.currentTarget).get('email'); if (supabase) await supabase.from('newsletter_subscribers').insert({ email }); setMsg('Subscribed. Thank you!') }}>
+function Newsletter() { const [msg, setMsg] = useState(''); return <form className="x-news" onSubmit={async e => { e.preventDefault(); const email = new FormData(e.currentTarget).get('email'); if (supabase) { const { error } = await supabase.from('newsletter_subscribers').insert({ email }); setMsg(error ? (error.message.includes('duplicate') ? 'Already subscribed. Thank you!' : error.message) : 'Subscribed. Thank you!') } else setMsg('Subscribed. Thank you!') }}>
   <h4>HOT DEALS, FIRST</h4><p>Join the list and get new deals and secret menu drops before anyone else. No spam, only pizza.</p>
   <div className="x-newsrow"><input name="email" type="email" required placeholder="Your email address" /><button type="submit">JOIN</button></div>{msg && <p className="ok">{msg}</p>}</form> }
 
 const Label = ({ children }: { children: string }) => <p className="label">{children}</p>
-const TOPPINGS: [string, number][] = [['Extra Cheese', 199], ['Extra Chicken', 249], ['Mushrooms', 149], ['Olives', 129], ['Jalapenos', 99], ['Extra Sauce', 79]]
+const TOPPINGS: [string, number][] = [['Extra Cheese', 199], ['Extra Chicken', 249], ['Jalapenos', 99], ['Mushrooms', 149], ['Olives', 149]]
 function ItemPopup({ item, close }: { item: MenuItem; close: () => void }) {
-  const { add } = useCtx(); const [size, setSize] = useState('Medium'); const [crust, setCrust] = useState('Classic')
+  const { add } = useCtx(); const [size, setSize] = useState('Medium'); const [crust, setCrust] = useState('Classic Hand-Tossed')
   const [tops, setTops] = useState<string[]>([]); const [qty, setQty] = useState(1); const [note, setNote] = useState('')
-  const base = Math.round(item.price * (size === 'Small' ? 0.7 : size === 'Large' ? 1.35 : 1)) + (crust === 'Cheese Stuffed' ? 299 : crust === 'Thin' ? 0 : 0)
+  const base = Math.round(item.price * (size === 'Small' ? 0.7 : size === 'Large' ? 1.35 : 1)) + (crust === 'Cheese-Stuffed' ? 299 : 0)
   const unit = base + TOPPINGS.filter(([t]) => tops.includes(t)).reduce((sum, [, p]) => sum + p, 0)
   return <div className="modalback" onClick={close}><div className="modal" onClick={e => e.stopPropagation()}>
     <img src={item.image} alt={item.name} /><h3>{item.name}</h3><p>{item.description}</p>
-    <p className="label">Size</p><div className="row wrap">{['Small', 'Medium', 'Large'].map(x => <button key={x} className={'tab' + (size === x ? ' active' : '')} onClick={() => setSize(x)}>{x}</button>)}</div>
-    <p className="label">Crust</p><div className="row wrap">{['Classic', 'Thin', 'Cheese Stuffed'].map(x => <button key={x} className={'tab' + (crust === x ? ' active' : '')} onClick={() => setCrust(x)}>{x}{x === 'Cheese Stuffed' ? ' +Rs. 299' : ''}</button>)}</div>
-    <p className="label">Extra Toppings</p><div className="row wrap">{TOPPINGS.map(([t, price]) => <label key={t}><input type="checkbox" checked={tops.includes(t)} onChange={e => setTops(e.target.checked ? [...tops, t] : tops.filter(x => x !== t))} /> {t} +{rs(price)}</label>)}</div>
-    <input placeholder="Special instructions (less spicy, extra cheese...)" value={note} onChange={e => setNote(e.target.value)} style={{ width: '100%' }} />
-    <div className="row between"><span className="qty"><button onClick={() => setQty(Math.max(1, qty - 1))}>−</button>{qty}<button onClick={() => setQty(qty + 1)}>+</button></span><strong>{rs(unit * qty)}</strong></div>
-    <button className="btn big" disabled={!item.available} onClick={() => { add(item, size, { unit, qty, label: crust + (tops.length ? ' + ' + tops.join(', ') : '') + (note ? ' (' + note + ')' : '') }); close() }}>{item.available ? 'Add to Cart — ' + rs(unit * qty) : 'Sold Out'}</button>
+    <p className="label">SIZE</p><div className="row wrap">{['Small', 'Medium', 'Large'].map(x => <button key={x} className={'tab' + (size === x ? ' active' : '')} onClick={() => setSize(x)}>{x}</button>)}</div>
+    <p className="label">CRUST</p><div className="row wrap">{['Classic Hand-Tossed', 'Thin & Crispy', 'Cheese-Stuffed', 'Garlic Butter Edge'].map(x => <button key={x} className={'tab' + (crust === x ? ' active' : '')} onClick={() => setCrust(x)}>{x}{x === 'Cheese-Stuffed' ? ' +Rs. 299' : ''}</button>)}</div>
+    <p className="label">EXTRA TOPPINGS</p><div className="row wrap">{TOPPINGS.map(([t, price]) => <label key={t}><input type="checkbox" checked={tops.includes(t)} onChange={e => setTops(e.target.checked ? [...tops, t] : tops.filter(x => x !== t))} /> {t} +{rs(price)}</label>)}</div>
+    <input placeholder="SPECIAL INSTRUCTIONS" value={note} onChange={e => setNote(e.target.value)} style={{ width: '100%' }} />
+    <div className="row between"><span className="qty"><button onClick={() => setQty(Math.max(1, qty - 1))}>−</button>{qty}<button onClick={() => setQty(Math.min(20, qty + 1))}>+</button></span><strong>{rs(unit * qty)}</strong></div>
+    <button className="btn big" disabled={!item.available} onClick={() => { add(item, size, { unit, qty, label: crust + (tops.length ? ' + ' + tops.join(', ') : '') + (note ? ' (' + note + ')' : '') }); close() }}>{item.available ? 'ADD · ' + rs(unit * qty) : 'Sold Out'}</button>
     <button className="btn ghost" onClick={close}>Close</button></div></div>
 }
 function ItemCard({ item }: { item: MenuItem }) {
   const [open, setOpen] = useState(false)
   return <article className="card"><div className="imgwrap"><img src={item.image} alt={item.name} loading="lazy" /></div><h3>{item.name}</h3><p>{item.description}</p>
     <div className="row between"><strong>{rs(item.price)}</strong><span className="note">{item.category}</span></div>
-    <button className="btn" disabled={!item.available} onClick={() => setOpen(true)}>{item.available ? 'Customize & Add' : 'Sold Out'}</button>
+    <button className="btn" disabled={!item.available} onClick={() => setOpen(true)}>{item.available ? 'ADD TO CART' : 'Sold Out'}</button>
     {open && <ItemPopup item={item} close={() => setOpen(false)} />}</article>
 }
 function CartDrawer({ close }: { close: () => void }) {
-  const { cart, setQty } = useCtx(); const sub = cart.reduce((sum, l) => sum + l.unit * l.qty, 0)
+  const { cart, setQty } = useCtx(); const { areas, freeOver } = useAreas(); const [percent, setPercent] = useState(0)
+  const sub = cart.reduce((sum, l) => sum + l.unit * l.qty, 0); const t = calcTotals(cart, Object.values(areas)[0] ?? 150, percent, freeOver)
   return <div className="modalback" onClick={close}><aside className="drawer" onClick={e => e.stopPropagation()}>
-    <div className="row between"><h3>Your Cart</h3><button className="btn small ghost" onClick={close}>✕</button></div>
+    <div className="row between"><h3>YOUR CART ({cart.reduce((s,l)=>s+l.qty,0)})</h3><button className="btn small ghost" onClick={close}>✕</button></div>
     {!cart.length ? <p className="empty">Your cart is empty.</p> : <>
     {cart.map((l, i) => <div className="line" key={i}><span>{l.item.name} ({l.size})</span><span className="qty"><button onClick={() => setQty(i, l.qty - 1)}>−</button>{l.qty}<button onClick={() => setQty(i, l.qty + 1)}>+</button></span><strong>{rs(l.unit * l.qty)}</strong></div>)}
-    <div className="summary"><p>Subtotal <b>{rs(sub)}</b></p><p className="note">Promo code and delivery charge are applied on the cart page.</p></div>
-    <Link className="btn big" to="/customer/cart" onClick={close}>View Cart / Promo</Link>
-    <Link className="btn big ghost" to="/customer/checkout" onClick={close}>Checkout</Link></>}
+    <PromoBox subtotal={sub} onApplied={p => setPercent(p)} />
+    <div className="summary"><p>Subtotal <b>{rs(t.sub)}</b></p>{t.discount > 0 && <p>Promo discount <b>−{rs(t.discount)}</b></p>}<p>Delivery <b>{t.delivery === 0 ? 'FREE' : rs(t.delivery)}</b></p><h3>TOTAL {rs(t.total)}</h3></div>
+    <Link className="btn big" to="/customer/checkout" onClick={close}>PROCEED TO CHECKOUT</Link>
+    <Link className="btn big ghost" to="/customer/cart" onClick={close}>Open full cart page</Link></>}
   </aside></div>
 }
 
@@ -135,12 +137,13 @@ const Head = ({ label, children }: { label: string; children: any }) => <div cla
 const Stars = ({ n = 5 }: { n?: number }) => <span className="x-stars">{'★'.repeat(n)}{'☆'.repeat(5 - n)}</span>
 
 export function Home() {
-  const { menu, content, reviews, add } = useCtx()
+  const { menu, content, reviews, deals: ctxDeals, add } = useCtx()
   const [slide, setSlide] = useState(0); const [cat, setCat] = useState('Pizzas'); const [selName, setSelName] = useState('Chicken Tikka')
   const [orderType, setOrderType] = useState('Delivery'); const [area, setArea] = useState('Gulshan-e-Iqbal')
   const [iconicIdx, setIconicIdx] = useState(1); const [revQ, setRevQ] = useState(''); const [revSort, setRevSort] = useState('new'); const [helped, setHelped] = useState<Record<string, number>>({})
-  useEffect(() => { const t = setInterval(() => setSlide(v => (v + 1) % 3), 5000); return () => clearInterval(t) }, [])
-  const slides = [
+  useEffect(() => { const t = setInterval(() => setSlide(v => (v + 1) % Math.max(1, slides.length)), 5000); return () => clearInterval(t) }, [])
+  const heroDb = content.filter(x => x.type === 'hero')
+  const slides = heroDb.length ? heroDb.map(x => ({ eyebrow: x.subtitle, l1: x.title, l2: x.body })) : [
     { eyebrow: "KARACHI'S STONE-BAKED FAVOURITE", l1: 'TASTE THE FIRE,', l2: 'LOVE EVERY SLICE' },
     { eyebrow: '24-Hour Fermented Dough', l1: 'Real Smoke.', l2: 'Real Shola.' },
     { eyebrow: 'Hot Deals Every Day', l1: 'Family Feast', l2: 'From Rs. 3,499' }]
@@ -162,31 +165,34 @@ export function Home() {
       { name: 'Veggie Supreme', desc: 'Mushrooms, olives, capsicum, sweet corn, onions.', price: 1049, image: P.veggie },
       { name: 'Shola Special', desc: 'Tikka, fajita, olives, jalapenos, double cheese.', price: 1499, image: P.special }],
     Sides: [
-      { name: 'Garlic Bread', desc: 'Buttery garlic bread with herbs.', price: 349, image: img('photo-1573140247632-f8fd74997d5c') },
-      { name: 'Chicken Wings', desc: '6 wings, smoky BBQ glaze.', price: 549, image: P.wings },
-      { name: 'Loaded Fries', desc: 'Cheese sauce, chicken chunks, jalapenos.', price: 499, image: img('photo-1573080496219-bb080dd4f877') }],
+      { name: 'Cheesy Garlic Bread', desc: 'Buttery garlic bread with herbs.', price: 449, image: img('photo-1573140247632-f8fd74997d5c') },
+      { name: 'Flame Hot Wings (6 pc)', desc: '6 wings, smoky BBQ glaze.', price: 649, image: P.wings },
+      { name: 'Loaded Cheese Fries', desc: 'Cheese sauce, chicken chunks, jalapenos.', price: 549, image: img('photo-1573080496219-bb080dd4f877') }],
     Pastas: [
-      { name: 'Chicken Alfredo Pasta', desc: 'Creamy white sauce, grilled chicken, parmesan.', price: 999, image: img('photo-1621996346565-e3dbc646d9a9') },
-      { name: 'Spicy Tikka Pasta', desc: 'Tikka chicken tossed in spicy creamy sauce.', price: 1049, image: img('photo-1563379926898-05f4575a45d8') }],
+      { name: 'Chicken Alfredo Pasta', desc: 'Creamy white sauce, grilled chicken, parmesan.', price: 949, image: img('photo-1621996346565-e3dbc646d9a9') },
+      { name: 'Tikka Masala Pasta', desc: 'Tikka chicken tossed in spicy creamy sauce.', price: 899, image: img('photo-1563379926898-05f4575a45d8') }],
     Deals: [
       { name: 'Duo Deal', desc: '2 Medium pizzas + loaded fries.', price: 2199, image: P.cheesepull },
       { name: 'Family Feast', desc: '2 Large pizzas + garlic bread + 1.5L drink.', price: 3499, image: P.oven },
       { name: 'Lunch Rush', desc: '1 Small pizza + drink, 12–4 PM.', price: 799, image: P.margherita }] }
-  const sel = explore[cat].find(x => x.name === selName) || explore[cat][0]
-  const chefs = [
-    { name: 'Chef Bilal Ahmed', role: 'Head Pizza Chef', image: img('photo-1577219491135-ce391730fb2c') },
-    { name: 'Chef Areeba Khan', role: 'Dough & Fermentation', image: img('photo-1595475207225-428b62bda831') },
-    { name: 'Chef Daniyal Sheikh', role: 'Grill & Tikka Specialist', image: img('photo-1583394293214-28ded15ee548') },
-    { name: 'Chef Mahnoor Fatima', role: 'Pastas & Sides', image: img('photo-1607631568010-a87245c0daf8') }]
+  const dbExplore: Record<string, { name: string; desc: string; price: number; image: string }[]> = {}
+  for (const m of menu) { const key = m.category === 'Pizzas' ? 'Pizzas' : m.category === 'Sides' ? 'Sides' : m.category === 'Pastas' ? 'Pastas' : null; if (key && m.available) (dbExplore[key] ||= []).push({ name: m.name, desc: m.description, price: m.price, image: m.image }) }
+  if (ctxDeals.length) dbExplore.Deals = ctxDeals.map(d => ({ name: d.name, desc: d.description, price: d.price, image: d.image }))
+  const exploreShown = { ...explore, ...Object.fromEntries(Object.entries(dbExplore).filter(([, v]) => v.length)) }
+  const sel = exploreShown[cat].find(x => x.name === selName) || exploreShown[cat][0]
+  const dbChefs = content.filter(x => x.type === 'chef')
+  const chefs = dbChefs.length ? dbChefs.slice(0, 4).map(x => ({ name: x.title, role: x.subtitle, image: x.image })) : SAMPLE_CHEFS.map(x => ({ name: x.title, role: x.subtitle, image: x.image }))
   const shownReviews = (reviews.length ? reviews : SAMPLE_REVIEWS)
     .filter(r => (r.customer_name + r.body + (r.headline || '')).toLowerCase().includes(revQ.toLowerCase()))
     .sort((a, b) => revSort === 'high' ? b.rating - a.rating : revSort === 'low' ? a.rating - b.rating : revSort === 'helpful' ? (helped[b.id]||0) - (helped[a.id]||0) : +new Date(b.created_at) - +new Date(a.created_at))
   const allReviews = reviews.length ? reviews : SAMPLE_REVIEWS
-  const deals3 = [
+  const cardDeals = [
     { name: 'Duo Deal', tag: 'Save Rs. 700', old: 2899, price: 2199, desc: '2 Medium pizzas + loaded fries — perfect for two.', image: P.cheesepull },
     { name: 'Family Feast', tag: 'Most Popular', old: 4599, price: 3499, desc: '2 Large pizzas + garlic bread + 1.5L drink for the whole family.', image: P.oven },
     { name: 'Lunch Rush', tag: '12–4 PM', old: 1099, price: 799, desc: '1 Small pizza + drink, every day from 12 to 4.', image: P.margherita }]
-  const galleryPics = [P.tikka, P.wings, P.cheesepull, P.bbq, P.margherita]
+  const deals3 = ctxDeals.length ? ctxDeals.slice(0, 3).map((d, i) => ({ name: d.name, tag: d.tag || cardDeals[i]?.tag || 'Hot Deal', old: d.old_price || cardDeals.find(x => x.name === d.name)?.old || 0, price: d.price, desc: d.description, image: d.image || cardDeals[i]?.image })) : cardDeals
+  const dbGallery = content.filter(x => x.type === 'gallery' && x.image).map(x => x.image)
+  const galleryPics = dbGallery.length >= 5 ? dbGallery.slice(0, 5) : [P.tikka, P.wings, P.cheesepull, P.bbq, P.margherita]
   return <main>
     <section className="x-hero"><div className="x-wrap x-herogrid">
       <div className="x-collage x-col-l">
@@ -210,7 +216,7 @@ export function Home() {
     </div></section>
 
     <div className="x-ticker"><div className="x-tickertrack">{[0, 1].map(k => <span className="x-tickerchunk" key={k}>
-      {['ORDER ONLINE', 'HOT DEALS', 'FREE DELIVERY OVER RS. 2,500', 'STONE-BAKED FRESH', 'OPEN TILL LATE'].map((t, i) =>
+      {(content.filter(x => x.type === 'ticker').length ? content.filter(x => x.type === 'ticker').map(x => x.title.toUpperCase()) : ['ORDER ONLINE', 'HOT DEALS', 'FREE DELIVERY OVER RS. 2,500', 'STONE-BAKED FRESH', 'OPEN TILL LATE']).map((t, i) =>
         <span className="x-tickeritem" key={i}>{t}<img src={galleryPics[i % galleryPics.length]} alt="" /></span>)}
     </span>)}</div></div>
 
@@ -245,9 +251,9 @@ export function Home() {
 
     <section className="x-section"><div className="x-wrap">
       <Head label="Fresh From The Oven">Explore Our Menu</Head>
-      <div className="x-tabs">{Object.keys(explore).map(c => <button key={c} className={cat === c ? 'on' : ''} onClick={() => { setCat(c); setSelName(explore[c][0].name) }}>{c}</button>)}</div>
+      <div className="x-tabs">{Object.keys(explore).map(c => <button key={c} className={cat === c ? 'on' : ''} onClick={() => { setCat(c); setSelName((exploreShown[c] || explore[c])[0].name) }}>{c}</button>)}</div>
       <div className="x-explore">
-        <div>{explore[cat].map(m => <div className={'x-menurow' + (sel.name === m.name ? ' on' : '')} key={m.name} onClick={() => setSelName(m.name)}>
+        <div>{exploreShown[cat].map(m => <div className={'x-menurow' + (sel.name === m.name ? ' on' : '')} key={m.name} onClick={() => setSelName(m.name)}>
           <div><strong>{m.name}</strong><p>{m.desc}</p></div><span className="x-leader" /><span className="x-rowprice">{rs(m.price)}</span>
           <button className="x-addsmall" onClick={e => { e.stopPropagation(); add(find(m.name, m.price, m.image, m.desc), 'Medium') }}>ADD TO CART</button>
         </div>)}</div>
@@ -333,8 +339,7 @@ export function Home() {
     <section className="x-section"><div className="x-wrap">
       <Head label="From The Shola Journal">Food Blog</Head>
       <div className="x-bloggrid">
-        {[{ date: 'December 18, 2026', title: 'Why our dough rests for 24 hours', body: 'Slow fermentation is the secret behind our light, blistered crust. Here is what happens in those 24 hours.', image: P.oven },
-          { date: 'December 10, 2026', title: "Chicken Tikka pizza: Karachi's own classic", body: 'Smoky tikka, green chillies and loaded cheese — how Karachi made this pizza its own.', image: P.tikka }]
+        {(content.filter(x => x.type === 'blog').length ? content.filter(x => x.type === 'blog').slice(0, 2).map(x => ({ date: x.subtitle, title: x.title, body: x.body, image: x.image })) : SAMPLE_BLOG.map(x => ({ date: x.subtitle, title: x.title, body: x.body, image: x.image })))
           .map(b => <article className="x-blog" key={b.title}><img src={b.image} alt={b.title} />
             <div><p className="x-label">{b.date}</p><h3>{b.title}</h3><p>{b.body}</p><Link className="x-readmore" to="/customer/blog">READ MORE →</Link></div></article>)}
       </div>
@@ -345,7 +350,7 @@ export function Home() {
       <div className="x-grid3">{deals3.map(d => <article className="x-deal" key={d.name}>
         <img src={d.image} alt={d.name} /><span className="x-dealtag">{d.tag}</span>
         <div className="x-dealbody"><h3>{d.name}</h3><p>{d.desc}</p>
-          <p className="x-price"><s>{rs(d.old)}</s>{rs(d.price)}</p>
+          <p className="x-price">{d.old > 0 && <s>{rs(d.old)}</s>}{rs(d.price)}</p>
           <button className="x-btn x-full" onClick={() => add(find(d.name, d.price, d.image, d.desc), 'Medium')}>ADD DEAL</button>
         </div></article>)}</div>
       <Link className="x-btn" to="/customer/deals">VIEW ALL DEALS</Link>
@@ -354,14 +359,19 @@ export function Home() {
 }
 
 export function Menu() {
-  const { menu } = useCtx(); const cats = ['All', ...Array.from(new Set(menu.map(m => m.category)))]; const [cat, setCat] = useState('All'); const [q, setQ] = useState(new URLSearchParams(location.search).get('q') || '')
-  const list = menu.filter(m => (cat === 'All' || m.category === cat) && m.name.toLowerCase().includes(q.toLowerCase()))
-  return <main className="section"><Label>Fresh From The Oven</Label><h2>Explore Our <span>Menu</span></h2>
-    <div className="row wrap">{cats.map(c => <button key={c} className={'tab' + (cat===c?' active':'')} onClick={() => setCat(c)}>{c}</button>)}<input placeholder="Search pizza..." value={q} onChange={e => setQ(e.target.value)} /></div>
+  const { menu, deals } = useCtx(); const allMenu = [...menu, ...deals.map(d => ({ id: 'deal-' + d.id, name: d.name, description: d.description, price: d.price, category: 'Deals', image: d.image, available: true } as MenuItem))]; const cats = ['All', 'Pizzas', 'Sides', 'Pastas', 'Deals']; const [cat, setCat] = useState('All'); const [q, setQ] = useState(new URLSearchParams(location.search).get('q') || '')
+  const inCat = (m: MenuItem) => cat === 'All' || m.category === cat || (cat === 'Sides' && ['Drinks', 'Desserts'].includes(m.category))
+  const list = allMenu.filter(m => inCat(m) && (m.name + ' ' + m.description).toLowerCase().includes(q.toLowerCase()))
+  return <main className="section"><Label>Stone-Baked &amp; Fresh</Label><h2>Our <span>Menu</span></h2>
+    <div className="row wrap">{cats.map(c => <button key={c} className={'tab' + (cat===c?' active':'')} onClick={() => setCat(c)}>{c}</button>)}<input placeholder="Search tikka, wings, pasta…" value={q} onChange={e => setQ(e.target.value)} /></div>
     {list.length ? <div className="grid3">{list.map(i => <ItemCard key={i.id} item={i} />)}</div> : <p className="empty">No items found.</p>}</main>
 }
-export function Deals() { const { deals } = useCtx(); return <main className="section"><Label>Hot Deals</Label><h2>Save big, <span>eat bigger</span></h2><div className="grid3">{deals.map(d => <article className="card" key={d.id}><div className="imgwrap"><img src={d.image} alt={d.name} /></div><h3>{d.name}</h3><p>{d.description}</p><strong>{rs(d.price)}</strong><Link className="btn" to="/customer/menu">Order Now</Link></article>)}</div><p className="note">Apply your promo code in the cart — the discount is checked there.</p></main> }
-export function Gallery() { const { content } = useCtx(); const pics = content.filter(c => c.type === 'gallery'); return <main className="section"><Label>From Our Kitchen</Label><h2>Fire, Cheese <span>&amp; Happy Faces</span></h2><div className="gallery">{pics.length ? pics.map(c => <img key={c.id} src={c.image} alt={c.title} loading="lazy" />) : GALLERY.map((g,i) => <img key={i} src={g} alt="Shola Pizza gallery" loading="lazy" />)}</div></main> }
+export function Deals() { const { deals, add } = useCtx(); return <main className="section"><Label>Hot Deals</Label><h2>Save big, <span>eat bigger</span></h2><div className="grid3">{deals.map(d => <article className="card" key={d.id}><div className="imgwrap"><img src={d.image} alt={d.name} /></div><h3>{d.name}</h3><p>{d.description}</p><strong>{rs(d.price)}</strong><button className="btn" onClick={() => add({ id: d.id, name: d.name, description: d.description, price: d.price, category: 'Deals', image: d.image, available: true }, 'Medium')}>ADD DEAL</button></article>)}</div><p className="note">Promo code? Add a deal, then enter your code and tap APPLY in the cart or checkout.</p></main> }
+export function Gallery() { const { content } = useCtx(); const pics = content.filter(c => c.type === 'gallery'); const [big, setBig] = useState('')
+  const srcs = pics.length ? pics.map(c => c.image) : GALLERY
+  return <main className="section"><Label>From Our Kitchen</Label><h2>Fire, Cheese <span>&amp; Happy Faces</span></h2>
+  <div className="gallery">{srcs.map((g,i) => <img key={i} src={g} alt="Shola Pizza gallery" loading="lazy" onClick={() => setBig(g)} style={{cursor:'pointer'}} />)}</div>
+  {big && <div className="modalback" onClick={() => setBig('')}><div className="modal" onClick={e => e.stopPropagation()}><img src={big} alt="Shola Pizza" /><button className="btn ghost" onClick={() => setBig('')}>Close</button></div></div>}</main> }
 export function Chefs() { const { content } = useCtx(); const chefs = content.filter(c => c.type === 'chef').length ? content.filter(c => c.type === 'chef') : SAMPLE_CHEFS; return <main className="section"><Label>The Fire Keepers</Label><h2>Meet Our <span>Chefs</span></h2><div className="grid4">{chefs.map(c => <article className="card" key={c.id}><div className="imgwrap"><img src={c.image} alt={c.title} /></div><h3>{c.title}</h3><p className="label">{c.subtitle}</p><p>{c.body}</p></article>)}</div></main> }
 export function Blog() { const { content } = useCtx(); const posts = content.filter(c => c.type === 'blog').length ? content.filter(c => c.type === 'blog') : SAMPLE_BLOG; return <main className="section"><Label>From The Shola Journal</Label><h2>Food <span>Blog</span></h2><div className="grid3">{posts.map(c => <article className="card" key={c.id}><div className="imgwrap"><img src={c.image} alt={c.title} /></div><p className="label">{c.subtitle}</p><h3>{c.title}</h3><p>{c.body}</p></article>)}</div></main> }
 export function ReviewsPage() { const { reviews: realReviews } = useCtx(); const reviews = realReviews.length ? realReviews : SAMPLE_REVIEWS; const avg = (reviews.reduce((s,r) => s+r.rating,0)/reviews.length).toFixed(1)
@@ -375,66 +385,162 @@ export function Notifications() { const [phone, setPhone] = useState(localStorag
     <div className="row"><input placeholder="Your phone number (used for the order)" value={phone} onChange={e => setPhone(e.target.value)} /><button className="btn" onClick={load}>View Updates</button></div>
     {msg && <p className="note">{msg}</p>}{list.map(n => <div className="feature" key={n.id}><strong>{n.title}</strong><p>{n.body}</p><p className="note">{fmtDate(n.created_at)}{n.is_read ? '' : ' · New'}</p></div>)}</main> }
 export function Contact() {
-  const [msg, setMsg] = useState('')
-  return <main className="section narrow"><Label>Contact</Label><h2>Talk to <span>Shola</span></h2><p>Shop 12, Main Boulevard, Gulshan-e-Iqbal, Karachi · 0300-0000000 · 12 PM – 2 AM</p>
-    <form className="form" onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget); if (supabase) await supabase.from('contact_messages').insert({ name: f.get('name'), phone: f.get('phone'), message: f.get('message') }); setMsg('Message received. We will contact you soon.') }}>
-      <input name="name" required placeholder="Your name" /><input name="phone" required placeholder="Phone" /><textarea name="message" required placeholder="Your message" rows={4} /><button className="btn">Send Message</button>{msg && <p className="ok">{msg}</p>}</form></main>
+  const { settings } = useCtx(); const [msg, setMsg] = useState(''); const [err, setErr] = useState('')
+  const address = settings?.address || 'Shop 12, Main Boulevard, Gulshan-e-Iqbal, Karachi'
+  const phone = settings?.phone || '0300-0000000'
+  return <main className="section"><Label>Talk To Us</Label><h2>Contact <span>Shola</span></h2>
+    <div className="x-contactgrid">
+      <div className="feature"><h3>VISIT US</h3><p>{address}</p></div>
+      <div className="feature"><h3>CALL TO ORDER</h3><p><a href={'tel:' + phone}>{phone}</a></p></div>
+      <div className="feature"><h3>OPENING HOURS</h3>
+        {[['Monday–Thursday', '12:00 PM–12:00 AM'], ['Friday–Saturday', '12:00 PM–2:00 AM'], ['Sunday', '1:00 PM–12:00 AM']].map(([d, h]) => <p className="x-hours" key={d}><span>{d}</span><i /><span>{h}</span></p>)}
+        <p className="x-open"><i />Open now</p></div>
+    </div>
+    <div className="feature x-contactform"><h3>SEND A MESSAGE</h3>
+    <form className="form" onSubmit={async e => { e.preventDefault(); setErr(''); const f = new FormData(e.currentTarget)
+      if (!supabase) { setErr('Messages need Supabase connected. Please call the shop.'); return }
+      const { error } = await supabase.from('contact_messages').insert({ name: f.get('name'), phone: f.get('phone'), message: f.get('message') })
+      if (error) setErr(error.message); else { setMsg('Message received. We will contact you soon.'); e.currentTarget.reset() } }}>
+      <label>Your name<input name="name" required placeholder="Your name" /></label>
+      <label>Phone<input name="phone" required placeholder="Phone (03xx-xxxxxxx)" /></label>
+      <label>Message<textarea name="message" required placeholder="Your message" rows={4} /></label>
+      <button className="btn">SEND MESSAGE</button>{msg && <p className="ok">{msg}</p>}{err && <p className="err">{err}</p>}</form></div></main>
 }
 
-function totals(cart: CartLine[], area: string, promo: string, percent = 10) {
-  const sub = cart.reduce((s,l) => s + l.unit*l.qty, 0); const discount = promo.trim() ? Math.round(sub*percent/100) : 0
-  const delivery = sub === 0 || sub - discount >= 2500 ? 0 : (AREAS[area] ?? 150)
-  return { sub, discount, delivery, total: sub - discount + delivery }
+export function PromoBox({ subtotal, onApplied }: { subtotal: number; onApplied: (percent: number, code: string) => void }) {
+  const [code, setCode] = useState(localStorage.getItem('shola-promo') || '')
+  const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
+  const apply = async () => {
+    setBusy(true)
+    const r = await validatePromo(code, subtotal)
+    setBusy(false); setMsg(r.message)
+    if (r.percent > 0) { localStorage.setItem('shola-promo', code.trim().toUpperCase()); localStorage.setItem('shola-promo-percent', String(r.percent)); onApplied(r.percent, code.trim().toUpperCase()) }
+    else { localStorage.removeItem('shola-promo-percent'); onApplied(0, '') }
+  }
+  const remove = () => { setCode(''); setMsg(''); localStorage.removeItem('shola-promo'); localStorage.removeItem('shola-promo-percent'); onApplied(0, '') }
+  return <div className="x-promobox">
+    <label className="label" htmlFor="promo-code">Promo code</label>
+    <div className="row x-promorow">
+      <input id="promo-code" placeholder="Try SHOLA10" value={code}
+        onChange={e => setCode(e.target.value.toUpperCase())}
+        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); apply() } }} />
+      <button type="button" className="btn x-apply" disabled={busy || !code.trim()} onClick={apply}>{busy ? 'Checking...' : 'Apply'}</button>
+      {msg.includes('applied') && <button type="button" className="btn ghost" onClick={remove}>Remove</button>}
+    </div>
+    {msg && <p className={msg.includes('applied') ? 'ok' : 'err'}>{msg}</p>}
+  </div>
+}
+function useAreas() {
+  const { settings } = useCtx()
+  const areas = settings?.delivery_areas?.length ? Object.fromEntries(settings.delivery_areas.filter(a => a.name).map(a => [a.name, a.charge])) : AREAS
+  return { areas, freeOver: settings?.free_delivery_over ?? 2500 }
 }
 export function Cart() {
-  const { cart, setQty, settings } = useCtx(); const areas = settings?.delivery_areas?.length ? Object.fromEntries(settings.delivery_areas.map(a => [a.name, a.charge])) : AREAS
-  const [area, setArea] = useState(Object.keys(areas)[0]); const [promo, setPromo] = useState(localStorage.getItem('shola-promo') || ''); const [percent, setPercent] = useState(0); const [promoMsg, setPromoMsg] = useState('')
-  const checkPromo = async (code: string) => { if (!code.trim()) { setPercent(0); setPromoMsg(''); return }
-    if (supabase) { const { data } = await supabase.from('promo_codes').select('*').eq('code', code.trim().toUpperCase()).eq('active', true).maybeSingle()
-      const sub = cart.reduce((s,l) => s + l.unit*l.qty, 0)
-      if (data && (!data.expires_at || new Date(data.expires_at) >= new Date()) && sub >= data.min_order && (!data.usage_limit || data.used_count < data.usage_limit)) { setPercent(data.discount_percent); setPromoMsg(data.code + ' applied: ' + data.discount_percent + '% off ✓'); localStorage.setItem('shola-promo-percent', String(data.discount_percent)); return }
-      setPercent(0); setPromoMsg('This promo code is not valid.'); localStorage.removeItem('shola-promo-percent'); return }
-    if (code.trim().toUpperCase() === 'SHOLA10') { setPercent(10); setPromoMsg('SHOLA10 applied: 10% off ✓') } else { setPercent(0); setPromoMsg('This promo code is not valid.') } }
-  useEffect(() => { if (promo) checkPromo(promo) }, [])
-  const t = totals(cart, area, percent ? promo : '', percent)
-  return <main className="section narrow"><Label>Your Cart</Label><h2>Review <span>your order</span></h2>
-    {!cart.length ? <><p className="empty">Your cart is empty.</p><Link className="btn" to="/customer/menu">View Menu</Link></> : <>
-    {cart.map((l,i) => <div className="line" key={i}><span>{l.item.name} ({l.size})</span><span className="qty"><button onClick={() => setQty(i,l.qty-1)}>−</button>{l.qty}<button onClick={() => setQty(i,l.qty+1)}>+</button></span><strong>{rs(l.unit*l.qty)}</strong></div>)}
-    <div className="row wrap"><select value={area} onChange={e => setArea(e.target.value)}>{Object.keys(areas).map(a => <option key={a}>{a}</option>)}</select>
-    <input placeholder="Promo code" value={promo} onChange={e => { setPromo(e.target.value); localStorage.setItem('shola-promo', e.target.value) }} onBlur={e => checkPromo(e.target.value)} /></div>{promoMsg && <p className={percent ? 'ok' : 'err'}>{promoMsg}</p>}
-    <div className="summary"><p>Subtotal <b>{rs(t.sub)}</b></p>{t.discount>0 && <p>Discount <b>−{rs(t.discount)}</b></p>}<p>Delivery <b>{t.delivery===0?'FREE':rs(t.delivery)}</b></p><h3>Total {rs(t.total)}</h3></div>
-    <Link className="btn big" to="/customer/checkout">Checkout</Link></>}</main>
+  const { cart, setQty, clear } = useCtx(); const { areas, freeOver } = useAreas()
+  const [area, setArea] = useState(Object.keys(areas)[0]); const [percent, setPercent] = useState(0)
+  const sub = cart.reduce((s, l) => s + l.unit * l.qty, 0)
+  const t = calcTotals(cart, areas[area] ?? 150, percent, freeOver)
+  return <main className="section narrow"><Label>Your Cart</Label><h2>Almost <span>There</span></h2>
+    {!cart.length ? <div className="x-emptycart"><h3>YOUR CART IS HUNGRY</h3><p>Add a hot, stone-baked pizza to get started.</p><Link className="btn big" to="/customer/menu">EXPLORE MENU</Link></div> : <>
+    {cart.map((l, i) => <div className="line" key={i}><span>{l.item.name} ({l.size})<br /><small>{rs(l.unit)} each</small></span><span className="qty x-qtypill"><button aria-label="Decrease" onClick={() => setQty(i, l.qty - 1)}>−</button>{l.qty}<button aria-label="Increase" onClick={() => setQty(i, l.qty + 1)}>+</button></span><strong>{rs(l.unit * l.qty)}</strong></div>)}
+    <div className="row between"><button type="button" className="btn ghost" onClick={clear}>Clear cart</button>
+    <label>Delivery area <select value={area} onChange={e => setArea(e.target.value)}>{Object.entries(areas).map(([a, ch]) => <option key={a} value={a}>{a} — {rs(ch as number)}</option>)}</select></label></div>
+    <PromoBox subtotal={sub} onApplied={p => setPercent(p)} />
+    <div className="summary"><p>Subtotal <b>{rs(t.sub)}</b></p>{t.discount > 0 && <p>Promo discount <b>−{rs(t.discount)}</b></p>}<p>Delivery <b>{t.delivery === 0 ? 'FREE' : rs(t.delivery)}</b></p>{t.delivery > 0 && <p className="note">Add {rs(Math.max(0, freeOver - (t.sub - t.discount)))} more for free delivery (orders over {rs(freeOver)}).</p>}<h3>TOTAL {rs(t.total)}</h3></div>
+    <Link className="btn big" to="/customer/checkout">PROCEED TO CHECKOUT</Link></>}</main>
 }
 export function Checkout() {
-  const { cart, clear, settings } = useCtx(); const areas = settings?.delivery_areas?.length ? Object.fromEntries(settings.delivery_areas.map(a => [a.name, a.charge])) : AREAS; const nav = useNavigate(); const [done, setDone] = useState<Order | null>(null); const [busy, setBusy] = useState(false)
-  const promo = localStorage.getItem('shola-promo') || ''
-  if (done) return <main className="section narrow center"><h2>Order received! 🎉</h2><p>Order number: <b>{done.id}</b></p><p>Total: <b>{rs(done.total)}</b> · {done.payment}</p><Link className="btn" to={`/customer/track?id=${done.id}`}>Track Order</Link></main>
-  if (!cart.length) return <main className="section narrow"><p className="empty">Your cart is empty.</p><Link className="btn" to="/customer/menu">View Menu</Link></main>
-  return <main className="section narrow"><Label>Checkout</Label><h2>Almost <span>there</span></h2>
-    <form className="form" onSubmit={async e => { e.preventDefault(); setBusy(true); const f = new FormData(e.currentTarget); const area = String(f.get('area')); const t = totals(cart, area, promo, Number(localStorage.getItem('shola-promo-percent') || 0))
-      const order: Order = { id: 'SP-' + Math.floor(1000 + Math.random()*9000), customer: String(f.get('name')), phone: String(f.get('phone')), address: String(f.get('address')) + ', ' + area, total: t.total, status: 'Received', payment: String(f.get('payment')), created_at: new Date().toISOString(), items: cart.map(l => `${l.qty}× ${l.item.name} (${l.size})`).join(', ') }
-      if (supabase) { const { error } = await supabase.from('orders').insert({ order_number: order.id, customer_name: order.customer, phone: order.phone, address: order.address, items: order.items, total: order.total, payment_method: order.payment, status: 'Received', email: String(f.get('email') || ''), order_type: String(f.get('order_type') || 'Delivery'), subtotal: t.sub, discount: t.discount, delivery_charge: t.delivery, payment_status: 'Pending' }); if (error) { alert('Order could not be saved: ' + error.message); setBusy(false); return }
-        notify(order.phone, order.id, 'Order received 🎉', `Order ${order.id} has been received. Total ${rs(order.total)}.`) }
-      saveOrder(order); clear(); setDone(order) }}>
-      <input name="name" required placeholder="Full name" /><input name="phone" required placeholder="Phone (03xx-xxxxxxx)" /><input name="email" type="email" placeholder="Email (optional)" /><input name="address" required placeholder="Full address" />
-      <select name="order_type"><option>Delivery</option><option>Pickup</option></select>
-      <select name="area">{Object.keys(areas).map(a => <option key={a}>{a}</option>)}</select>
-      <select name="payment"><option>Cash on Delivery</option><option>JazzCash</option><option>Easypaisa</option><option>Debit/Credit Card</option></select>
-      <p className="note">Online payment (JazzCash/Easypaisa/Card) activates once the gateway is connected. For now the order stays payment-pending — never shown as fake paid. Cash on Delivery works fully.</p>
-      <button className="btn big" disabled={busy}>{busy ? 'Placing...' : 'Place Order'}</button></form></main>
+  const { cart, clear, userEmail } = useCtx(); const { areas, freeOver } = useAreas()
+  const [done, setDone] = useState<Order | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
+  const [orderType, setOrderType] = useState('Delivery'); const [area, setArea] = useState(Object.keys(areas)[0])
+  const [payment, setPayment] = useState('Cash on Delivery')
+  const [percent, setPercent] = useState(Number(localStorage.getItem('shola-promo-percent') || 0)); const [promoCode, setPromoCode] = useState(localStorage.getItem('shola-promo') || '')
+  const sub = cart.reduce((s, l) => s + l.unit * l.qty, 0)
+  const t = calcTotals(cart, areas[area] ?? 150, percent, freeOver, orderType)
+  if (done) return <main className="section narrow center"><Label>Order Confirmed</Label><h2>Shukriya!</h2><p>ORDER NUMBER</p><h3>{done.id}</h3><p>Status: <b>{done.status}</b></p><p>Total: <b>{rs(done.total)}</b> · {done.payment}</p><p className="note">We will call {done.phone} to confirm.</p><Link className="btn big" to={`/customer/track?id=${done.id}`}>TRACK MY ORDER</Link> <Link className="btn big ghost" to="/customer/menu">CONTINUE SHOPPING</Link></main>
+  if (!cart.length) return <main className="section narrow"><Label>Checkout</Label><div className="x-emptycart"><h3>YOUR CART IS HUNGRY</h3><Link className="btn big" to="/customer/menu">EXPLORE MENU</Link></div></main>
+  const payOptions: [string, string][] = orderType === 'Pickup'
+    ? [['Cash on Pickup', 'Pay cash when you collect your order.'], ['JazzCash', 'Mobile wallet payment.'], ['Easypaisa', 'Mobile wallet payment.'], ['Debit/Credit Card', 'Pay securely by card.']]
+    : [['Cash on Delivery', 'Pay cash when your order arrives.'], ['JazzCash', 'Mobile wallet payment.'], ['Easypaisa', 'Mobile wallet payment.'], ['Debit/Credit Card', 'Pay securely by card.']]
+  return <main className="section"><Label>CHECKOUT</Label><h2>Checkout</h2>
+    <p className="note">{userEmail ? `Ordering as ${userEmail}.` : 'Checkout as guest — no account needed. Add your email to save this order to an account later.'}</p>
+    <form className="x-checkoutgrid" onSubmit={async e => { e.preventDefault(); setBusy(true); setErr(''); const f = new FormData(e.currentTarget)
+      let pct = percent
+      if (promoCode) { const r = await validatePromo(promoCode, sub); pct = r.percent; if (!pct) { setPercent(0); setErr(r.message); setBusy(false); return } }
+      const tt = calcTotals(cart, areas[area] ?? 150, pct, freeOver, orderType)
+      const order: Order = { id: 'SP-' + String(Date.now() % 100000).padStart(4, '0'), customer: String(f.get('name')), phone: String(f.get('phone')), address: orderType === 'Pickup' ? 'Pickup from shop' : String(f.get('address')) + ', ' + area, total: tt.total, status: 'Received', payment, created_at: new Date().toISOString(), items: cart.map(l => `${l.qty}× ${l.item.name} (${l.size})`).join(', ') }
+      if (supabase) {
+        const { error } = await supabase.from('orders').insert({ order_number: order.id, customer_name: order.customer, phone: order.phone, address: order.address, items: order.items, total: order.total, payment_method: order.payment, status: 'Received', email: String(f.get('email') || ''), order_type: orderType, subtotal: tt.sub, discount: tt.discount, delivery_charge: tt.delivery, payment_status: 'Pending' })
+        if (error) { setErr('Order could not be saved: ' + error.message); setBusy(false); return }
+        if (promoCode && pct > 0) await supabase.rpc('use_promo', { p_code: promoCode })
+        notify(order.phone, order.id, 'Order received 🎉', `Order ${order.id} has been received. Total ${rs(order.total)}.`)
+      }
+      saveOrder(order); localStorage.setItem('shola-phone', order.phone); clear(); setDone(order) }}>
+      <div className="x-checkleft">
+        <section className="feature"><h3>YOUR DETAILS</h3><div className="form">
+          <label>Full name<input name="name" required placeholder="Full name" /></label>
+          <label>Phone<input name="phone" required placeholder="Phone (03xx-xxxxxxx)" /></label>
+          {orderType === 'Delivery' && <label>Delivery address<input name="address" required placeholder="Delivery address" /></label>}
+          <label>Email (optional)<input name="email" type="email" placeholder="Email (optional)" defaultValue={userEmail} /></label>
+        </div></section>
+        <section className="feature"><h3>PAYMENT</h3>
+          <div className="x-paygrid">{payOptions.map(([name, desc]) => <button type="button" key={name} className={'x-paycard' + (payment === name ? ' on' : '')} onClick={() => setPayment(name)} aria-pressed={payment === name}><strong>{name}</strong><span>{desc}</span></button>)}</div>
+          <p className="note">Online payment (JazzCash/Easypaisa/Card) activates once the gateway is connected. For now the order stays payment-pending — never shown as fake paid. Cash works fully.</p>
+        </section>
+        {err && <p className="err">{err}</p>}
+        <button className="btn big x-placeorder" disabled={busy}>{busy ? 'Placing...' : 'Place Order · ' + rs(t.total)}</button>
+        <p className="note">Your total is confirmed by the shop server when the order is placed. Please keep your phone nearby — we may call to confirm.</p>
+      </div>
+      <aside className="feature x-summarycard"><h3>ORDER SUMMARY</h3>
+        {cart.map((l, i) => <div className="line" key={i}><span>{l.qty}× {l.item.name} ({l.size})</span><strong>{rs(l.unit * l.qty)}</strong></div>)}
+        <p className="label">Delivery or Pickup</p>
+        <div className="x-toggle">{['Delivery', 'Pickup'].map(x => <button type="button" key={x} className={orderType === x ? 'on' : ''} onClick={() => { setOrderType(x); setPayment(x === 'Pickup' ? 'Cash on Pickup' : 'Cash on Delivery') }}>{x}</button>)}</div>
+        {orderType === 'Delivery' && <label>Delivery area<select value={area} onChange={e => setArea(e.target.value)}>{Object.entries(areas).map(([a, ch]) => <option key={a} value={a}>{a} — {rs(ch as number)}</option>)}</select></label>}
+        <PromoBox subtotal={sub} onApplied={(p, code) => { setPercent(p); setPromoCode(code) }} />
+        <div className="summary"><p>Subtotal <b>{rs(t.sub)}</b></p>{t.discount > 0 && <p>Promo discount ({promoCode}) <b>−{rs(t.discount)}</b></p>}<p>Delivery <b>{orderType === 'Pickup' ? 'Pickup — FREE' : t.delivery === 0 ? 'FREE' : rs(t.delivery)}</b></p>
+        {orderType === 'Delivery' && t.delivery > 0 && <p className="note">Add {rs(Math.max(0, freeOver - (t.sub - t.discount)))} more for free delivery (orders over {rs(freeOver)}).</p>}
+        <h3>TOTAL {rs(t.total)}</h3></div>
+      </aside>
+    </form></main>
 }
 export function Track() {
-  const [id, setId] = useState(new URLSearchParams(location.search).get('id') || ''); const [found, setFound] = useState<Order | null>(null); const [msg, setMsg] = useState('')
-  const search = async () => { const local = loadOrders().find(o => o.id.toLowerCase() === id.trim().toLowerCase()); if (local) { setFound(local); setMsg(''); return }
-    if (supabase) { const { data } = await supabase.rpc('track_order', { p_order_number: id.trim() }); const row = Array.isArray(data) ? data[0] : data; if (row) { setFound({ id: row.order_number, customer: row.customer_name, phone: '', address: '', total: row.total, status: row.status, payment: row.payment_method, created_at: row.created_at, items: row.items }); setMsg(''); return } }
-    setFound(null); setMsg('Order not found. Please check the number.') }
-  useEffect(() => { if (id) search() }, [])
-  const steps = ['Received','Confirmed','Preparing','Out for Delivery','Delivered']
-  return <main className="section narrow"><Label>Track Order</Label><h2>Where is <span>my pizza?</span></h2>
-    <div className="row"><input placeholder="Order number (SP-1234)" value={id} onChange={e => setId(e.target.value)} /><button className="btn" onClick={search}>Track</button></div>
-    {msg && <p className="err">{msg}</p>}{found && <div className="feature"><h3>{found.id} — {found.status}</h3><p>{found.items}</p><p>Total {rs(found.total)} · {found.payment}</p>
-    <div className="steps">{steps.map(s => <span key={s} className={steps.indexOf(s) <= steps.indexOf(found.status) ? 'on' : ''}>{s}</span>)}</div>
-    {found.status === 'Delivered' && <ReviewForm order={found} />}</div>}</main>
+  const [id, setId] = useState(new URLSearchParams(location.search).get('id') || ''); const [phone, setPhone] = useState(localStorage.getItem('shola-phone') || '')
+  const [found, setFound] = useState<(Order & { order_type?: string; rider_name?: string; rider_phone?: string }) | null>(null)
+  const [msg, setMsg] = useState(''); const [checking, setChecking] = useState(false)
+  const search = async (orderId = id) => {
+    const key = orderId.trim().toUpperCase(); if (!key) return
+    setChecking(true)
+    // Live database FIRST — admin status changes must show here. Local cache is only a fallback.
+    if (supabase) {
+      const { data, error } = await supabase.rpc('track_order', { p_order_number: key })
+      const row = Array.isArray(data) ? data[0] : data
+      if (!error && row) {
+        const o = { id: row.order_number, customer: row.customer_name, phone: '', address: '', total: row.total, status: row.status, payment: row.payment_method, created_at: row.created_at, items: row.items, order_type: row.order_type, rider_name: row.rider_name, rider_phone: row.rider_phone }
+        setFound(o); setMsg('')
+        const rest = loadOrders().filter(x => x.id !== o.id); localStorage.setItem('shola-orders', JSON.stringify([{ ...o }, ...rest]))
+        setChecking(false); return
+      }
+    }
+    const local = loadOrders().find(o => o.id.toUpperCase() === key)
+    if (local) { setFound(local); setMsg(supabase ? 'Showing last saved status — could not reach live tracking.' : '') }
+    else { setFound(null); setMsg('Order not found. Please check the number.') }
+    setChecking(false)
+  }
+  useEffect(() => { if (!found) return; const t = setInterval(() => search(found.id), 5000); return () => clearInterval(t) }, [found?.id])
+  useEffect(() => { if (id) search(id) }, [])
+  const steps = statusSteps(found?.order_type || 'Delivery')
+  const stepIdx = found ? steps.indexOf(found.status) : -1
+  return <main className="section narrow"><Label>Live Status</Label><h2>Track Your <span>Order</span></h2>
+    <div className="form"><label>Order number<input placeholder="Order number (SP-1234)" value={id} onChange={e => setId(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') search() }} /></label><label>Phone<input placeholder="Phone (03xx-xxxxxxx)" value={phone} onChange={e => setPhone(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') search() }} /></label><button className="btn big" onClick={() => search()}>TRACK ORDER</button></div>
+    {checking && <p className="note">Checking live status...</p>}
+    {msg && <p className="err">{msg}</p>}
+    {found && <div className="feature"><h3>{found.id} — {found.status}</h3><p>{found.items}</p><p>Total {rs(found.total)} · {found.payment}</p>
+    {found.rider_name && <p>Rider: <b>{found.rider_name}</b>{found.rider_phone ? ' · ' + found.rider_phone : ''}</p>}
+    <p className="note">{found.order_type === 'Pickup' ? 'Estimated ready time: about 20 minutes from confirmation.' : 'Estimated delivery: about 35–45 minutes from confirmation.'}</p>
+    {found.status === 'Cancelled' ? <p className="err">This order was cancelled. Please call the shop if this is a mistake.</p>
+      : <div className="steps">{steps.map((s, i) => <span key={s} className={i <= stepIdx ? 'on' : ''}>{s}</span>)}</div>}
+    <p className="note">Status updates automatically every 5 seconds.</p>
+    {(found.status === 'Delivered' || found.status === 'Picked Up') && <ReviewForm order={found} />}</div>}</main>
 }
 
 function ReviewForm({ order }: { order: Order }) {

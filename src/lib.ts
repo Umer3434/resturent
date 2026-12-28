@@ -17,9 +17,11 @@ export const SAMPLE_MENU: MenuItem[] = [
   { id: '4', name: 'Veggie Supreme', description: 'Mushrooms, olives, capsicum, sweet corn, onions.', price: 1049, category: 'Pizzas', image: img('photo-1511689660979-10d2b1aada49'), available: true },
   { id: '5', name: 'Classic Margherita', description: 'San Marzano tomato, fresh mozzarella, basil.', price: 899, category: 'Pizzas', image: img('photo-1604382354936-07c5d9983bd3'), available: true },
   { id: '6', name: 'Shola Special', description: 'Tikka, fajita, olives, jalapenos, double cheese.', price: 1499, category: 'Pizzas', image: img('photo-1548365328-8c6db3220e4c'), available: true },
-  { id: '7', name: 'Garlic Bread', description: 'Buttery garlic bread with herbs.', price: 349, category: 'Sides', image: img('photo-1573140247632-f8fd74997d5c'), available: true },
-  { id: '8', name: 'Chicken Wings', description: '6 wings, smoky BBQ glaze.', price: 549, category: 'Sides', image: img('photo-1608039755401-742074f0548d'), available: true },
-  { id: '9', name: 'Loaded Fries', description: 'Cheese sauce, chicken chunks, jalapenos.', price: 499, category: 'Sides', image: img('photo-1573080496219-bb080dd4f877'), available: true },
+  { id: '13', name: 'Chicken Alfredo Pasta', description: 'Creamy white sauce, grilled chicken, parmesan.', price: 949, category: 'Pastas', image: img('photo-1621996346565-e3dbc646d9a9'), available: true },
+  { id: '14', name: 'Tikka Masala Pasta', description: 'Desi tikka masala pasta, mozzarella bake.', price: 899, category: 'Pastas', image: img('photo-1563379926898-05f4575a45d8'), available: true },
+  { id: '7', name: 'Cheesy Garlic Bread', description: 'Buttery garlic bread with herbs.', price: 449, category: 'Sides', image: img('photo-1573140247632-f8fd74997d5c'), available: true },
+  { id: '8', name: 'Flame Hot Wings (6 pc)', description: '6 wings, smoky BBQ glaze.', price: 649, category: 'Sides', image: img('photo-1608039755401-742074f0548d'), available: true },
+  { id: '9', name: 'Loaded Cheese Fries', description: 'Cheese sauce, chicken chunks, jalapenos.', price: 549, category: 'Sides', image: img('photo-1573080496219-bb080dd4f877'), available: true },
   { id: '10', name: 'Mint Margarita', description: 'Fresh mint, lemon, soda. 500ml.', price: 249, category: 'Drinks', image: img('photo-1551538827-9c037cb4f32a'), available: true },
   { id: '11', name: 'Cold Drink 1.5L', description: 'Chilled soft drink bottle.', price: 220, category: 'Drinks', image: img('photo-1581636625402-29b2a704ef13'), available: true },
   { id: '12', name: 'Choco Lava Cake', description: 'Warm chocolate cake, molten centre.', price: 399, category: 'Desserts', image: img('photo-1606313564200-e75d5e30476c'), available: true },
@@ -51,13 +53,33 @@ export const AREAS: Record<string, number> = { 'Gulshan-e-Iqbal': 150, 'Gulistan
 export function loadOrders(): Order[] { try { return JSON.parse(localStorage.getItem('shola-orders') || '[]') } catch { return [] } }
 export function saveOrder(o: Order) { const all = [o, ...loadOrders()]; localStorage.setItem('shola-orders', JSON.stringify(all)) }
 
-export type Deal = { id: string; name: string; description: string; price: number; image: string; active: boolean; sort_order?: number }
+export type Deal = { id: string; name: string; description: string; price: number; image: string; active: boolean; sort_order?: number; tag?: string; old_price?: number }
 export type Promo = { id: string; code: string; discount_percent: number; min_order: number; usage_limit: number | null; used_count: number; expires_at: string | null; active: boolean }
 export type Review = { id: string; customer_name: string; rating: number; headline: string; body: string; order_number: string; status: string; reply: string; created_at: string }
 export type ContentItem = { id: string; type: string; title: string; subtitle: string; body: string; image: string; active: boolean; sort_order: number }
 export type Notif = { id: string; phone: string; order_number: string; title: string; body: string; is_read: boolean; created_at: string }
 export type Settings = { shop_name: string; phone: string; address: string; opening_hours: string; open_time?: string; close_time?: string; free_delivery_over?: number; delivery_areas?: { name: string; charge: number }[]; payments?: Record<string, boolean>; social?: Record<string, string> }
-export const ORDER_STATUSES = ['Received', 'Confirmed', 'Preparing', 'Out for Delivery', 'Delivered', 'Cancelled']
+export const ORDER_STATUSES = ['Received', 'Confirmed', 'Preparing', 'Out for Delivery', 'Ready for Pickup', 'Delivered', 'Picked Up', 'Cancelled']
+export const statusSteps = (orderType = 'Delivery') => orderType === 'Pickup'
+  ? ['Received', 'Confirmed', 'Preparing', 'Ready for Pickup', 'Picked Up']
+  : ['Received', 'Confirmed', 'Preparing', 'Out for Delivery', 'Delivered']
+export function calcTotals(cart: CartLine[], deliveryCharge: number, percent = 0, freeOver = 2500, orderType = 'Delivery') {
+  const sub = cart.reduce((s, l) => s + l.unit * l.qty, 0)
+  const discount = percent > 0 ? Math.round(sub * percent / 100) : 0
+  const delivery = sub === 0 || orderType === 'Pickup' || sub - discount >= freeOver ? 0 : deliveryCharge
+  return { sub, discount, delivery, total: sub - discount + delivery }
+}
+export async function validatePromo(code: string, subtotal: number): Promise<{ percent: number; message: string }> {
+  const c = code.trim().toUpperCase()
+  if (!c) return { percent: 0, message: '' }
+  if (!supabase) return c === 'SHOLA10' ? { percent: 10, message: 'SHOLA10 applied: 10% off ✓' } : { percent: 0, message: 'This promo code is not valid.' }
+  const { data, error } = await supabase.from('promo_codes').select('*').eq('code', c).eq('active', true).maybeSingle()
+  if (error || !data) return { percent: 0, message: 'This promo code is not valid.' }
+  if (data.expires_at && new Date(data.expires_at + 'T23:59:59') < new Date()) return { percent: 0, message: 'This promo code has expired.' }
+  if (subtotal < (data.min_order || 0)) return { percent: 0, message: `This code needs a minimum order of ${rs(data.min_order)}.` }
+  if (data.usage_limit && data.used_count >= data.usage_limit) return { percent: 0, message: 'This promo code has reached its usage limit.' }
+  return { percent: data.discount_percent, message: `${c} applied: ${data.discount_percent}% off ✓` }
+}
 export async function audit(actor: string, action: string, detail = '') {
   if (supabase) await supabase.from('audit_log').insert({ actor, action, detail })
 }

@@ -17,7 +17,7 @@ create table if not exists public.orders (
   order_number text unique not null, customer_name text not null, phone text not null,
   address text not null, items text not null, total int not null check (total >= 0),
   payment_method text not null default 'Cash on Delivery',
-  status text not null default 'Received' check (status in ('Received','Confirmed','Preparing','Out for Delivery','Delivered','Cancelled')),
+  status text not null default 'Received' check (status in ('Received','Confirmed','Preparing','Out for Delivery','Ready for Pickup','Delivered','Picked Up','Cancelled')),
   created_at timestamptz default now()
 );
 alter table public.orders add column if not exists email text default '';
@@ -340,3 +340,56 @@ returns void language sql security definer set search_path = public as $$
   update public.notifications set is_read = true where phone = trim(p_phone) and not is_read;
 $$;
 grant execute on function public.mark_notifications_read(text) to anon, authenticated;
+
+
+-- ============ v6 FIXES (re-run this whole file once) ============
+-- Full status list incl. pickup flow
+alter table public.orders drop constraint if exists orders_status_check;
+alter table public.orders add constraint orders_status_check
+  check (status in ('Received','Confirmed','Preparing','Out for Delivery','Ready for Pickup','Delivered','Picked Up','Cancelled'));
+-- Logged-in customer can read own orders (account history)
+drop policy if exists orders_own_email on public.orders;
+create policy orders_own_email on public.orders for select
+  using (email <> '' and lower(email) = lower(coalesce(auth.jwt() ->> 'email','')));
+-- track_order also returns order_type (pickup steps) — replaces old function
+drop function if exists public.track_order(text);
+create function public.track_order(p_order_number text)
+returns table(order_number text, customer_name text, items text, total int, status text, payment_method text, created_at timestamptz, rider_name text, rider_phone text, order_type text)
+language sql stable security definer set search_path = public as $$
+  select order_number, customer_name, items, total, status, payment_method, created_at, rider_name, rider_phone, order_type
+  from public.orders where order_number = upper(trim(p_order_number)) limit 1;
+$$;
+grant execute on function public.track_order(text) to anon, authenticated;
+-- Promo usage counter (called after a successful order)
+create or replace function public.use_promo(p_code text)
+returns void language sql security definer set search_path = public as $$
+  update public.promo_codes set used_count = used_count + 1
+  where code = upper(trim(p_code)) and active and (usage_limit is null or used_count < usage_limit);
+$$;
+grant execute on function public.use_promo(text) to anon, authenticated;
+-- Deal tag / old price for card-exact home deals
+alter table public.deals add column if not exists tag text default '';
+alter table public.deals add column if not exists old_price int default 0;
+-- Fix old seed values to card values ONLY if still untouched seed data
+update public.deals set name='Duo Deal', description='2 Medium pizzas + loaded fries — perfect for two.', price=2199, tag='Save Rs. 700', old_price=2899, sort_order=1 where name='Family Feast' and price=2799;
+update public.deals set name='Family Feast', description='2 Large pizzas + garlic bread + 1.5L drink for the whole family.', price=3499, tag='Most Popular', old_price=4599, sort_order=2 where name='Duo Deal' and price=1999;
+update public.deals set name='Lunch Rush', description='1 Small pizza + drink, every day from 12 to 4.', price=799, tag='12–4 PM', old_price=1099, sort_order=3 where name='Solo Treat' and price=899;
+update public.menu_items set name='BBQ Chicken', description='Char-grilled BBQ chicken, red onions, smoky sauce.', price=1249 where name='Chicken Fajita' and price=1249;
+update public.menu_items set name='Pepperoni Blast', price=1399 where name='Pepperoni Feast' and price=1499;
+update public.menu_items set name='Veggie Supreme', price=1049 where name='Veggie Supreme' and price=999;
+update public.menu_items set name='Classic Margherita', description='San Marzano tomato, fresh mozzarella, basil.', price=899 where name='BBQ Ranch' and price=1349;
+update public.menu_items set name='Shola Special', description='Tikka, fajita, olives, jalapenos, double cheese.', price=1499 where name='Cheese Lovers' and price=1099;
+update public.content_items set title='Chef Bilal Ahmed', subtitle='Head Pizza Chef', body='' where type='chef' and title='Chef Imran';
+update public.content_items set title='Chef Areeba Khan', subtitle='Dough & Fermentation', body='' where type='chef' and title='Chef Ayesha';
+update public.content_items set title='Chef Daniyal Sheikh', subtitle='Grill & Tikka Specialist', body='' where type='chef' and title='Chef Bilal';
+update public.content_items set title='Chef Mahnoor Fatima', subtitle='Pastas & Sides', body='' where type='chef' and title='Chef Sana';
+update public.content_items set title='Why our dough rests for 24 hours', subtitle='December 18, 2026', body='Slow fermentation is the secret behind our light, blistered crust. Here is what happens in those 24 hours.' where type='blog' and title='Perfect Crust Ka Raaz';
+update public.content_items set title='Chicken Tikka pizza: Karachi''s own classic', subtitle='December 10, 2026', body='Smoky tikka, green chillies and loaded cheese — how Karachi made this pizza its own.' where type='blog' and title='Tikka Pizza Karachi Style';
+update public.shop_settings set delivery_areas='[{"name":"Gulshan-e-Iqbal","charge":150},{"name":"Gulistan-e-Johar","charge":200},{"name":"PECHS","charge":250},{"name":"North Nazimabad","charge":250},{"name":"Clifton/DHA","charge":350}]'::jsonb
+  where id=1 and delivery_areas::text like '%"charge": 180%';
+insert into public.promo_codes (code, discount_percent, min_order) values ('SHOLA10',10,0) on conflict (code) do nothing;
+
+-- v6 audit: customers can read own reviews (incl. Pending) for their orders
+drop policy if exists reviews_own_orders on public.reviews;
+create policy reviews_own_orders on public.reviews for select
+  using (order_number in (select order_number from public.orders where email = auth.jwt() ->> 'email'));

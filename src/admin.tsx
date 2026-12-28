@@ -210,7 +210,9 @@ export function AdminOrders() {
   const load = () => fetchOrders().then(setOrders)
   useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t) }, [])
   const patch = async (o: FullOrder, fields: Record<string, any>, note: string) => {
-    if (supabase) { const { error } = await supabase.from('orders').update({ ...fields, updated_at: new Date().toISOString() }).eq('order_number', o.id); if (error) { setMsg(error.message); return } }
+    if (supabase) { const { data, error } = await supabase.from('orders').update({ ...fields, updated_at: new Date().toISOString() }).eq('order_number', o.id).select('order_number,status')
+      if (error) { setMsg('Update failed: ' + error.message); return }
+      if (!data?.length) { setMsg('Update did not save — check team permissions / RLS for this account.'); return } }
     setOrders(os => os.map(x => x.id === o.id ? { ...x, ...fields } : x)); setMsg(note)
     audit(team?.email || '', 'Order update', `${o.id}: ${note}`)
     if (fields.status) notify(o.phone, o.id, `Order ${o.id} — ${fields.status}`, fields.status === 'Out for Delivery' && (fields.rider_name || o.rider_name) ? `Rider: ${fields.rider_name || o.rider_name} ${fields.rider_phone || o.rider_phone || ''}` : 'Shola Pizza')
@@ -231,6 +233,10 @@ export function AdminOrders() {
         <select value={o.payment_status || 'Pending'} onChange={e => patch(o, { payment_status: e.target.value }, `${o.id} payment: ${e.target.value}`)}>{['Pending', 'Paid', 'Failed', 'Refunded'].map(s => <option key={s}>{s}</option>)}</select>
         <input placeholder="Rider name" defaultValue={o.rider_name || ''} id={`rn-${o.id}`} /><input placeholder="Rider phone" defaultValue={o.rider_phone || ''} id={`rp-${o.id}`} />
         <button className="btn small" onClick={() => patch(o, { rider_name: (document.getElementById(`rn-${o.id}`) as HTMLInputElement).value, rider_phone: (document.getElementById(`rp-${o.id}`) as HTMLInputElement).value }, `${o.id} rider saved`)}>Rider Save</button>
+        {o.status === 'Received' && <button className="btn small" onClick={() => patch(o, { status: 'Confirmed' }, `${o.id} confirmed ✓ customer tracking updated`)}>Confirm Order</button>}
+        {o.status === 'Confirmed' && <button className="btn small" onClick={() => patch(o, { status: 'Preparing' }, `${o.id} preparing`)}>Start Preparing</button>}
+        {o.status === 'Preparing' && <button className="btn small" onClick={() => patch(o, { status: o.order_type === 'Pickup' ? 'Ready for Pickup' : 'Out for Delivery' }, `${o.id} updated`)}>{o.order_type === 'Pickup' ? 'Ready for Pickup' : 'Out for Delivery'}</button>}
+        {(o.status === 'Out for Delivery' || o.status === 'Ready for Pickup') && <button className="btn small" onClick={() => patch(o, { status: o.order_type === 'Pickup' ? 'Picked Up' : 'Delivered' }, `${o.id} completed`)}>{o.order_type === 'Pickup' ? 'Mark Picked Up' : 'Mark Delivered'}</button>}
         <button className="btn small ghost" onClick={() => setReceipt(o)}>Receipt</button>
         {can(['Owner', 'Manager']) && o.status !== 'Cancelled' && <button className="btn small ghost" onClick={() => patch(o, { status: 'Cancelled' }, `${o.id} cancelled`)}>Cancel Order</button>}
       </div></div>)}
@@ -262,7 +268,7 @@ export function AdminMenu({ stock = false }: { stock?: boolean } = {}) {
     {cats.map(cat => <div key={cat}><h3>{cat}</h3>
       {menu.filter(m => m.category === cat && m.name.toLowerCase().includes(q.toLowerCase())).map(m => { const i = menu.indexOf(m); const set = (patch: Partial<MenuItem>) => setMenu(ms => ms.map((x, j) => j === i ? { ...x, ...patch } : x))
         return <div className="line" key={m.id}>{m.image && <img className="thumb" src={m.image} alt={m.name} />}
-          {manage ? <><input value={m.name} onChange={e => set({ name: e.target.value })} /><input value={m.category} onChange={e => set({ category: e.target.value })} />
+          {manage ? <><input value={m.name} onChange={e => set({ name: e.target.value })} /><input value={m.category} onChange={e => set({ category: e.target.value })} /><input value={m.description} placeholder="Description" onChange={e => set({ description: e.target.value })} />
             <input type="number" value={m.price} onChange={e => set({ price: Number(e.target.value) })} /><input value={m.image} placeholder="Photo URL" onChange={e => set({ image: e.target.value })} /></>
           : <span>{m.name} · {rs(m.price)}</span>}
           <label><input type="checkbox" checked={m.available} onChange={e => set({ available: e.target.checked })} /> Available / Stock</label>
@@ -275,7 +281,7 @@ export function AdminDeals() {
   const [deals, setDeals] = useState<Deal[]>([]); const [promos, setPromos] = useState<Promo[]>([]); const [msg, setMsg] = useState('')
   const load = () => { supabase?.from('deals').select('*').order('sort_order').then(({ data }) => data && setDeals(data as Deal[])); supabase?.from('promo_codes').select('*').order('code').then(({ data }) => data && setPromos(data as Promo[])) }
   useEffect(() => { load() }, [])
-  const dealSave = async (d: Deal) => { const { error } = await supabase!.from('deals').update({ name: d.name, description: d.description, price: d.price, image: d.image, active: d.active }).eq('id', d.id); setMsg(error ? error.message : d.name + ' save ✓'); audit(team?.email || '', 'Deal update', d.name) }
+  const dealSave = async (d: Deal) => { const { error } = await supabase!.from('deals').update({ name: d.name, description: d.description, price: d.price, image: d.image, active: d.active, tag: d.tag || null, old_price: d.old_price || null }).eq('id', d.id); setMsg(error ? error.message : d.name + ' save ✓'); audit(team?.email || '', 'Deal update', d.name) }
   const dealAdd = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget); const { error } = await supabase!.from('deals').insert({ name: f.get('name'), description: f.get('description'), price: Number(f.get('price')), image: f.get('image') }); setMsg(error ? error.message : 'Deal added ✓'); if (!error) { load(); e.currentTarget.reset() } }
   const promoAdd = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget)
     const { error } = await supabase!.from('promo_codes').insert({ code: String(f.get('code')).toUpperCase(), discount_percent: Number(f.get('percent')), min_order: Number(f.get('min') || 0), usage_limit: f.get('limit') ? Number(f.get('limit')) : null, expires_at: f.get('expires') || null })
@@ -287,7 +293,7 @@ export function AdminDeals() {
       <div className="row wrap"><input name="price" type="number" required placeholder="Price (Rs.)" /><input name="image" placeholder="Photo URL" /></div><button className="btn">Add Deal</button></form>
     {deals.map((d, i) => { const set = (patch: Partial<Deal>) => setDeals(ds => ds.map((x, j) => j === i ? { ...x, ...patch } : x))
       return <div className="line" key={d.id}>{d.image && <img className="thumb" src={d.image} alt={d.name} />}<input value={d.name} onChange={e => set({ name: e.target.value })} />
-        <input value={d.description} onChange={e => set({ description: e.target.value })} /><input type="number" value={d.price} onChange={e => set({ price: Number(e.target.value) })} />
+        <input value={d.description} onChange={e => set({ description: e.target.value })} /><input type="number" value={d.price} onChange={e => set({ price: Number(e.target.value) })} /><input value={d.tag || ''} placeholder="Tag" onChange={e => set({ tag: e.target.value })} /><input type="number" value={d.old_price || ''} placeholder="Old price" onChange={e => set({ old_price: Number(e.target.value) })} /><input value={d.image} placeholder="Photo URL" onChange={e => set({ image: e.target.value })} />
         <label><input type="checkbox" checked={d.active} onChange={e => set({ active: e.target.checked })} /> Active</label>
         <button className="btn small" onClick={() => dealSave(d)}>Save</button>
         <button className="btn small ghost" onClick={async () => { if (confirm(d.name + ' delete?')) { await supabase!.from('deals').delete().eq('id', d.id); load() } }}>Delete</button></div> })}
@@ -335,7 +341,10 @@ export function AdminReports() {
 
 export function AdminCustomers() {
   const [orders, setOrders] = useState<FullOrder[]>([]); const [q, setQ] = useState(''); const [open, setOpen] = useState('')
-  useEffect(() => { fetchOrders(1000).then(setOrders) }, [])
+  const [msgs, setMsgs] = useState<any[]>([]); const [subs, setSubs] = useState<any[]>([])
+  useEffect(() => { fetchOrders(1000).then(setOrders)
+    supabase?.from('contact_messages').select('*').order('created_at', { ascending: false }).then(({ data }) => data && setMsgs(data))
+    supabase?.from('newsletter_subscribers').select('*').order('created_at', { ascending: false }).then(({ data }) => data && setSubs(data)) }, [])
   const customers = useMemo(() => {
     const m = new Map<string, { name: string; phone: string; email: string; orders: FullOrder[]; spent: number }>()
     orders.forEach(o => { const c = m.get(o.phone) || { name: o.customer, phone: o.phone, email: o.email || '', orders: [], spent: 0 }; c.orders.push(o); if (o.status !== 'Cancelled') c.spent += o.total; m.set(o.phone, c) })
@@ -347,7 +356,13 @@ export function AdminCustomers() {
       <p>{c.phone}{c.email ? ' · ' + c.email : ''} · {c.orders.length} orders</p>
       <button className="btn small ghost" onClick={() => setOpen(open === c.phone ? '' : c.phone)}>{open === c.phone ? 'Close History' : 'Order History'}</button>
       {open === c.phone && c.orders.map(o => <div className="line" key={o.id}><span>{o.id} · {o.items}</span><span>{o.status} · {fmtDate(o.created_at)}</span><strong>{rs(o.total)}</strong></div>)}</div>)}
-    {!customers.length && <p className="empty">No customers yet.</p>}</Guard>
+    {!customers.length && <p className="empty">No customers yet.</p>}
+    <h3>Contact Messages ({msgs.length})</h3>
+    {msgs.map(m => <div className="feature" key={m.id}><strong>{m.name}</strong> · {m.phone}<p>{m.message}</p><p className="note">{fmtDate(m.created_at)}</p></div>)}
+    {!msgs.length && <p className="empty">No contact messages yet.</p>}
+    <h3>Newsletter ({subs.length})</h3>
+    {subs.map(m => <div className="line" key={m.id}><span>{m.email}</span><span>{fmtDate(m.created_at)}</span></div>)}
+    {!subs.length && <p className="empty">No subscribers yet.</p>}</Guard>
 }
 
 export function AdminReviews() {
@@ -405,7 +420,7 @@ export function AdminSettings() {
   const payments: Record<string, boolean> = s.payments || { cod: true }
   const save = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget)
     const payload = { id: 1, shop_name: f.get('shop_name'), phone: f.get('phone'), address: f.get('address'), opening_hours: f.get('opening_hours'), open_time: f.get('open_time'), close_time: f.get('close_time'), free_delivery_over: Number(f.get('free_delivery_over') || 2500),
-      delivery_areas: areas, payments, social: { instagram: f.get('instagram'), facebook: f.get('facebook'), whatsapp: f.get('whatsapp') } }
+      delivery_areas: areas, payments, social: { instagram: f.get('instagram'), facebook: f.get('facebook'), whatsapp: f.get('whatsapp'), twitter: f.get('twitter'), youtube: f.get('youtube') } }
     const { error } = await supabase!.from('shop_settings').upsert(payload); setMsg(error ? error.message : 'Settings saved ✓'); if (!error) audit(team?.email || '', 'Settings update', '') }
   return <Guard roles={['Owner']}><Head label="Settings" title="Shop Settings" />{msg && <p className="ok">{msg}</p>}
     <form className="form" onSubmit={save}>
@@ -429,6 +444,8 @@ export function AdminSettings() {
       <input name="instagram" placeholder="Instagram URL" defaultValue={s.social?.instagram || ''} />
       <input name="facebook" placeholder="Facebook URL" defaultValue={s.social?.facebook || ''} />
       <input name="whatsapp" placeholder="WhatsApp number/link" defaultValue={s.social?.whatsapp || ''} />
+      <input name="twitter" placeholder="Twitter/X URL" defaultValue={s.social?.twitter || ''} />
+      <input name="youtube" placeholder="YouTube URL" defaultValue={s.social?.youtube || ''} />
       <button className="btn big">Save Settings</button></form>
     <div className="feature"><h3>Security</h3><p>The Owner controls everything. Every team member has their own password + mandatory two-step verification. Never share passwords. Manage the team on the Team page.</p></div></Guard>
 }
@@ -479,6 +496,11 @@ export function AdminNotifications() {
   }
   return <Guard roles={['Owner', 'Manager', 'Order Staff']}><Head label="Notifications" title="Notifications" />{msg && <p className="ok">{msg}</p>}
     {rows.some(r => !r.is_read) && <button className="btn small" onClick={() => mark()}>Mark All Read</button>}
+    <form className="form feature" onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget)
+      const { error } = await supabase!.from('notifications').insert({ phone: '', order_number: '', title: f.get('headline'), body: f.get('message') })
+      setMsg(error ? error.message : 'Announcement saved ✓'); if (!error) { load(); e.currentTarget.reset() } }}>
+      <h3>Announce an Offer</h3><input name="headline" required placeholder="Headline" /><input name="message" required placeholder="Message" />
+      <button className="btn">SEND ANNOUNCEMENT</button></form>
     {rows.map(r => <div className="feature" key={r.id}><div className="row between"><strong>{r.title}</strong><span>{r.is_read ? 'Read' : '● Unread'}</span></div>
       <p>{r.body}{r.order_number ? ' · Order ' + r.order_number : ''}{r.phone ? ' · ' + r.phone : ''}</p>
       <p className="note">{fmtDate(r.created_at)}</p>
