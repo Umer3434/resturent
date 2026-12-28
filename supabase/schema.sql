@@ -319,6 +319,7 @@ grant select, insert, update, delete on public.favourites to authenticated;
 
 -- ============ SAFE CUSTOMER FUNCTIONS (tracking + notifications) ============
 -- Customer sirf apna exact order number de kar status dekh sakta hai, doosron ke orders nahi.
+drop function if exists public.track_order(text);
 create or replace function public.track_order(p_order_number text)
 returns table(order_number text, customer_name text, items text, total int, status text, payment_method text, created_at timestamptz, rider_name text, rider_phone text)
 language sql stable security definer set search_path = public as $$
@@ -361,6 +362,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 grant execute on function public.track_order(text) to anon, authenticated;
 -- Promo usage counter (called after a successful order)
+drop function if exists public.use_promo(text);
 create or replace function public.use_promo(p_code text)
 returns void language sql security definer set search_path = public as $$
   update public.promo_codes set used_count = used_count + 1
@@ -395,6 +397,7 @@ create policy reviews_own_orders on public.reviews for select
   using (order_number in (select order_number from public.orders where email = auth.jwt() ->> 'email'));
 
 -- Verified review submission: guest proves order number + phone, order must be Delivered/Picked Up, one review per order, Pending admin approval
+drop function if exists public.submit_review(text,text,text,int,text,text);
 create or replace function public.submit_review(p_order_number text, p_phone text, p_name text, p_rating int, p_headline text, p_body text)
 returns void language plpgsql security definer set search_path = public as $$
 declare o public.orders%rowtype;
