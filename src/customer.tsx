@@ -329,6 +329,7 @@ export function Home() {
           <option value="new">Most recent</option><option value="high">Highest rated</option><option value="low">Lowest rated</option><option value="helpful">Most helpful</option>
         </select>
       </div>
+      <WriteReview />
       <div className="x-revcards">{shownReviews.map(r => <article className="x-review" key={r.id}>
         <Stars n={r.rating} />{r.headline && <h3>{r.headline}</h3>}<p>{r.body}</p>
         <div className="x-rowbetween"><strong>{r.customer_name}</strong>
@@ -375,7 +376,7 @@ export function Gallery() { const { content } = useCtx(); const pics = content.f
 export function Chefs() { const { content } = useCtx(); const chefs = content.filter(c => c.type === 'chef').length ? content.filter(c => c.type === 'chef') : SAMPLE_CHEFS; return <main className="section"><Label>The Fire Keepers</Label><h2>Meet Our <span>Chefs</span></h2><div className="grid4">{chefs.map(c => <article className="card" key={c.id}><div className="imgwrap"><img src={c.image} alt={c.title} /></div><h3>{c.title}</h3><p className="label">{c.subtitle}</p><p>{c.body}</p></article>)}</div></main> }
 export function Blog() { const { content } = useCtx(); const posts = content.filter(c => c.type === 'blog').length ? content.filter(c => c.type === 'blog') : SAMPLE_BLOG; return <main className="section"><Label>From The Shola Journal</Label><h2>Food <span>Blog</span></h2><div className="grid3">{posts.map(c => <article className="card" key={c.id}><div className="imgwrap"><img src={c.image} alt={c.title} /></div><p className="label">{c.subtitle}</p><h3>{c.title}</h3><p>{c.body}</p></article>)}</div></main> }
 export function ReviewsPage() { const { reviews: realReviews } = useCtx(); const reviews = realReviews.length ? realReviews : SAMPLE_REVIEWS; const avg = (reviews.reduce((s,r) => s+r.rating,0)/reviews.length).toFixed(1)
-  return <main className="section"><Label>Customer Reviews</Label><h2>{avg} ★ <span>average rating</span></h2><div className="grid3">{reviews.map(r => <div className="feature" key={r.id}><p className="stars">{'★'.repeat(r.rating)}{'☆'.repeat(5-r.rating)}</p><strong>{r.headline}</strong><p>“{r.body}”</p><strong>{r.customer_name}</strong>{r.reply && <p><b>Shop reply:</b> {r.reply}</p>}</div>)}</div>{!realReviews.length && <p className="note">Sample reviews shown until customer reviews are published.</p>}</main> }
+  return <main className="section"><Label>Customer Reviews</Label><h2>{avg} ★ <span>average rating</span></h2><div className="grid3">{reviews.map(r => <div className="feature" key={r.id}><p className="stars">{'★'.repeat(r.rating)}{'☆'.repeat(5-r.rating)}</p><strong>{r.headline}</strong><p>“{r.body}”</p><strong>{r.customer_name}</strong>{r.reply && <p><b>Shop reply:</b> {r.reply}</p>}</div>)}</div>{!realReviews.length && <p className="note">Sample reviews shown until customer reviews are published.</p>}<WriteReview /></main> }
 export function Notifications() { const [phone, setPhone] = useState(localStorage.getItem('shola-phone') || ''); const [list, setList] = useState<Notif[]>([]); const [msg, setMsg] = useState('')
   const load = async () => { localStorage.setItem('shola-phone', phone); if (!supabase) { setMsg('Supabase needs to be connected for order updates.'); return }
     const { data } = await supabase.rpc('my_notifications', { p_phone: phone.trim() })
@@ -540,17 +541,37 @@ export function Track() {
     {found.status === 'Cancelled' ? <p className="err">This order was cancelled. Please call the shop if this is a mistake.</p>
       : <div className="steps">{steps.map((s, i) => <span key={s} className={i <= stepIdx ? 'on' : ''}>{s}</span>)}</div>}
     <p className="note">Status updates automatically every 5 seconds.</p>
-    {(found.status === 'Delivered' || found.status === 'Picked Up') && <ReviewForm order={found} />}</div>}</main>
+    {(found.status === 'Delivered' || found.status === 'Picked Up') && <ReviewForm order={found} phone={phone} />}</div>}</main>
 }
 
-function ReviewForm({ order }: { order: Order }) {
+async function submitReview(orderNumber: string, phone: string, name: string, rating: number, headline: string, body: string) {
+  if (!supabase) return 'Reviews need Supabase connected.'
+  const { error } = await supabase.rpc('submit_review', { p_order_number: orderNumber.trim().toUpperCase(), p_phone: phone, p_name: name, p_rating: rating, p_headline: headline, p_body: body })
+  if (!error) return 'Review received, thank you! It will appear once the shop approves it.'
+  if (/submit_review|function/i.test(error.message)) return 'Review system is being updated — please try again shortly.'
+  return error.message
+}
+function RatingSelect() { return <select name="rating"><option value="5">★★★★★ (5)</option><option value="4">★★★★ (4)</option><option value="3">★★★ (3)</option><option value="2">★★ (2)</option><option value="1">★ (1)</option></select> }
+export function WriteReview() {
+  const [open, setOpen] = useState(false); const [msg, setMsg] = useState('')
+  if (!open) return <div className="x-center" style={{ marginBottom: 28 }}><button className="x-btn" onClick={() => setOpen(true)}>WRITE A REVIEW</button><p className="note">Ordered from us? Review with your order number — it shows after shop approval.</p></div>
+  return <form className="form x-reviewform" onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget)
+    setMsg(await submitReview(String(f.get('order_number')), String(f.get('phone')), String(f.get('name')), Number(f.get('rating')), String(f.get('headline') || ''), String(f.get('body'))) ) }}>
+    <h3>Write a Review ⭐</h3>
+    <input name="name" required placeholder="Your name" />
+    <input name="order_number" required placeholder="Order number (SP-1234)" />
+    <input name="phone" required placeholder="Phone used on the order (03xx-xxxxxxx)" />
+    <RatingSelect />
+    <input name="headline" placeholder="Headline (optional)" /><textarea name="body" required placeholder="How was the pizza?" rows={3} />
+    <button className="btn">Submit Review</button>{msg && <p className="ok">{msg}</p>}</form>
+}
+function ReviewForm({ order, phone }: { order: Order; phone: string }) {
   const [msg, setMsg] = useState('')
   return <form className="form" onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget)
-    if (supabase) { const { error } = await supabase.from('reviews').insert({ customer_name: order.customer, rating: Number(f.get('rating')), headline: f.get('headline'), body: f.get('body'), order_number: order.id, status: 'Pending' })
-      setMsg(error ? error.message : 'Review received, thank you! It will appear once the shop approves it.') }
-    else setMsg('Reviews need Supabase connected.') }}>
+    setMsg(await submitReview(order.id, String(f.get('phone') || phone), order.customer, Number(f.get('rating')), String(f.get('headline') || ''), String(f.get('body'))) ) }}>
     <h3>Leave your review ⭐</h3>
-    <select name="rating"><option value="5">★★★★★ (5)</option><option value="4">★★★★ (4)</option><option value="3">★★★ (3)</option><option value="2">★★ (2)</option><option value="1">★ (1)</option></select>
+    {!phone && <input name="phone" required placeholder="Phone used on the order" />}
+    <RatingSelect />
     <input name="headline" placeholder="Headline (optional)" /><textarea name="body" required placeholder="How was the pizza?" rows={3} />
     <button className="btn">Submit Review</button>{msg && <p className="ok">{msg}</p>}</form>
 }

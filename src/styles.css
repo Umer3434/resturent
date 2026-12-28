@@ -557,3 +557,6 @@ body{background:#111111;overflow-x:hidden}
 .x-contactgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:1.2rem;margin:1.2rem 0}
 .x-contactform{margin-top:1.2rem}
 @media(max-width:900px){.x-checkoutgrid,.x-contactgrid{grid-template-columns:1fr}.x-summarycard{position:static}.x-paygrid{grid-template-columns:1fr}}
+
+.x-reviewform{max-width:640px;margin:0 auto 28px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:26px;text-align:left}
+.x-reviewform h3{font-family:'Londrina Solid',sans-serif;text-transform:uppercase;font-size:26px;margin:0}

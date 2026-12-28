@@ -393,3 +393,21 @@ insert into public.promo_codes (code, discount_percent, min_order) values ('SHOL
 drop policy if exists reviews_own_orders on public.reviews;
 create policy reviews_own_orders on public.reviews for select
   using (order_number in (select order_number from public.orders where email = auth.jwt() ->> 'email'));
+
+-- Verified review submission: guest proves order number + phone, order must be Delivered/Picked Up, one review per order, Pending admin approval
+create or replace function public.submit_review(p_order_number text, p_phone text, p_name text, p_rating int, p_headline text, p_body text)
+returns void language plpgsql security definer set search_path = public as $$
+declare o public.orders%rowtype;
+begin
+  select * into o from public.orders where order_number = upper(trim(p_order_number)) limit 1;
+  if not found then raise exception 'Order not found. Please check the order number.'; end if;
+  if regexp_replace(o.phone, '\D', '', 'g') <> regexp_replace(coalesce(p_phone,''), '\D', '', 'g')
+     and right(regexp_replace(o.phone, '\D', '', 'g'), 10) <> right(regexp_replace(coalesce(p_phone,''), '\D', '', 'g'), 10)
+  then raise exception 'Phone number does not match this order.'; end if;
+  if o.status not in ('Delivered','Picked Up') then raise exception 'You can review after your order is delivered.'; end if;
+  if exists (select 1 from public.reviews where order_number = o.order_number) then raise exception 'A review for this order was already submitted.'; end if;
+  if p_rating < 1 or p_rating > 5 or length(trim(coalesce(p_body,''))) < 3 then raise exception 'Please add a rating and a few words.'; end if;
+  insert into public.reviews (customer_name, rating, headline, body, order_number, status)
+  values (coalesce(nullif(trim(p_name),''), o.customer_name), p_rating, coalesce(p_headline,''), trim(p_body), o.order_number, 'Pending');
+end $$;
+grant execute on function public.submit_review(text,text,text,int,text,text) to anon, authenticated;
