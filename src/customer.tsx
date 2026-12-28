@@ -33,7 +33,7 @@ export function CustomerLayout() {
   useEffect(() => { document.title = 'Shola Pizza — Karachi'; const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) e.target.classList.add('in') }), { threshold: .08 })
     const scan = () => document.querySelectorAll('section,.card,.feature').forEach(el => { if (!el.classList.contains('reveal')) { el.classList.add('reveal'); io.observe(el) } })
     scan(); const mo = new MutationObserver(scan); mo.observe(document.body, { childList: true, subtree: true }); return () => { io.disconnect(); mo.disconnect() } }, [])
-  useEffect(() => { supabase?.auth.getSession().then(({ data }) => setUserEmail(data.session?.user.email || '')) }, [])
+  useEffect(() => { supabase?.auth.getSession().then(({ data }) => setUserEmail(data.session?.user.email || '')); const { data: sub } = supabase?.auth.onAuthStateChange((_e, session) => setUserEmail(session?.user.email || '')) || { data: null }; return () => sub?.subscription.unsubscribe() }, [])
   const add = (item: MenuItem, size: string, opts?: { unit: number; label: string; qty: number }) => {
     const mult = size === 'Small' ? 0.7 : size === 'Large' ? 1.35 : 1
     const unit = opts?.unit ?? Math.round(item.price * mult); const qty = opts?.qty ?? 1
@@ -65,7 +65,6 @@ export function CustomerLayout() {
     {mobileOpen && <nav className="x-mobilemenu">
       {links.map(([t, p]) => <NavLink key={p} to={p} end={p === '/customer'} onClick={() => setMobileOpen(false)}>{t}</NavLink>)}
       <Link to="/customer/login" onClick={() => setMobileOpen(false)}>Login</Link>
-      <Link to="/customer/signup" onClick={() => setMobileOpen(false)}>Sign Up</Link>
       <Link to="/customer/track" onClick={() => setMobileOpen(false)}>Track Order</Link>
       <Link to="/customer/menu" className="x-ordernow x-full" onClick={() => setMobileOpen(false)}>ORDER NOW</Link>
     </nav>}
@@ -576,37 +575,60 @@ function ReviewForm({ order, phone }: { order: Order; phone: string }) {
     <button className="btn">Submit Review</button>{msg && <p className="ok">{msg}</p>}</form>
 }
 
-export function Login() {
-  const nav = useNavigate(); const [msg, setMsg] = useState('')
-  return <main className="section narrow"><Label>Customer Login</Label><h2>Welcome <span>back</span></h2>
+function authError(message: string, provider?: string) {
+  if (/provider.*not enabled|unsupported provider|provider is not enabled|validation_failed/i.test(message))
+    return `${provider || 'This login'} is not enabled yet. Please enable it in the Supabase dashboard (Authentication > Providers), then try again.`
+  if (/rate limit|too many/i.test(message)) return 'Too many attempts. Please wait a few minutes and try again.'
+  if (/expired|invalid.*token|token.*invalid|otp/i.test(message)) return 'That code is wrong or expired. Please request a new code.'
+  if (/email.*not.*enabled|signups? not allowed|email provider/i.test(message)) return 'Email login is not enabled yet in the Supabase dashboard (Authentication > Providers > Email).'
+  return message
+}
+function PasswordlessAuth() {
+  const nav = useNavigate()
+  const [email, setEmail] = useState(''); const [code, setCode] = useState('')
+  const [step, setStep] = useState<'email' | 'otp'>('email')
+  const [busy, setBusy] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState('')
+  const sendCode = async (e: any) => { e.preventDefault(); setErr(''); setMsg('')
+    if (!supabase) { setErr('Accounts need Supabase connected. Guest checkout still works.'); return }
+    setBusy('otp')
+    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: location.origin + '/customer' } })
+    setBusy('')
+    if (error) setErr(authError(error.message, 'Email'))
+    else { setStep('otp'); setMsg(`We sent a 6-digit code to ${email.trim()}. Enter it below — no password needed.`) } }
+  const verifyCode = async (e: any) => { e.preventDefault(); setErr(''); if (!supabase) return
+    setBusy('verify')
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' })
+    setBusy('')
+    if (error) setErr(authError(error.message, 'Email')); else nav('/customer/account') }
+  const oauth = async (provider: 'google' | 'apple') => { setErr(''); setMsg('')
+    if (!supabase) { setErr('Accounts need Supabase connected. Guest checkout still works.'); return }
+    setBusy(provider)
+    const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + '/customer' } })
+    if (error) { setBusy(''); setErr(authError(error.message, provider === 'google' ? 'Google' : 'Apple')) } }
+  return <main className="section narrow x-authpage"><Label>Customer Login</Label><h2>Welcome <span>back</span></h2>
+    <p className="note">No password needed. Continue with Google or Apple, or enter your email and we will send you a one-time code.</p>
     {!supabase && <p className="note">Accounts need Supabase connected. Guest checkout still works.</p>}
-    <form className="form" onSubmit={async e => { e.preventDefault(); if (!supabase) return; const f = new FormData(e.currentTarget)
-      const { error } = await supabase.auth.signInWithPassword({ email: String(f.get('email')), password: String(f.get('password')) })
-      if (error) setMsg('Email or password is incorrect.'); else nav('/customer/account') }}>
-      <input name="email" type="email" required placeholder="Email" /><input name="password" type="password" required placeholder="Password" />
-      <button className="btn big">Login</button>{msg && <p className="err">{msg}</p>}</form>
-    <p>No account yet? <Link to="/customer/signup"><b>Sign Up</b></Link> · <Link to="/customer/forgot-password">Forgot password?</Link></p>
-    <p className="note">Google login is not connected yet — it activates once the Google sign-in ID is added. Email/password login works fully.</p></main>
+    <div className="x-oauthrow">
+      <button type="button" className="x-oauthbtn" disabled={!!busy} onClick={() => oauth('google')}><span className="x-googleg" aria-hidden="true">G</span>{busy === 'google' ? 'Opening Google...' : 'Continue with Google'}</button>
+      <button type="button" className="x-oauthbtn" disabled={!!busy} onClick={() => oauth('apple')}><svg width="18" height="18" viewBox="0 0 384 512" fill="currentColor" aria-hidden="true"><path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg>{busy === 'apple' ? 'Opening Apple...' : 'Continue with Apple'}</button>
+    </div>
+    <p className="x-ordivider"><span>or with email code</span></p>
+    {step === 'email'
+      ? <form className="form" onSubmit={sendCode}>
+          <label>Email<input name="email" type="email" required autoComplete="email" placeholder="Your email address" value={email} onChange={e => setEmail(e.target.value)} /></label>
+          <button className="btn big" disabled={!!busy}>{busy === 'otp' ? 'Sending code...' : 'Email me a code'}</button>
+        </form>
+      : <form className="form" onSubmit={verifyCode}>
+          <label>6-digit code<input name="otp" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} placeholder="Enter 6-digit code" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} /></label>
+          <button className="btn big" disabled={!!busy || code.length !== 6}>{busy === 'verify' ? 'Checking...' : 'Verify code & login'}</button>
+          <button type="button" className="btn ghost" disabled={!!busy} onClick={() => { setStep('email'); setCode(''); setMsg('') }}>Use a different email / resend code</button>
+        </form>}
+    {msg && <p className="ok">{msg}</p>}{err && <p className="err">{err}</p>}
+    <p className="note">New here? The same login creates your account automatically — no password to create or remember.</p></main>
 }
-export function Signup() {
-  const [msg, setMsg] = useState('')
-  return <main className="section narrow"><Label>Create Account</Label><h2>Join the <span>Shola family</span></h2>
-    <form className="form" onSubmit={async e => { e.preventDefault(); if (!supabase) { setMsg('Supabase needs to be connected.'); return } const f = new FormData(e.currentTarget)
-      const { error } = await supabase.auth.signUp({ email: String(f.get('email')), password: String(f.get('password')), options: { data: { name: f.get('name'), phone: f.get('phone') } } })
-      setMsg(error ? error.message : 'Account created! If email verification is on, a confirm link will arrive in your inbox — otherwise just log in.') }}>
-      <input name="name" required placeholder="Full name" /><input name="phone" placeholder="Phone" />
-      <input name="email" type="email" required placeholder="Email" /><input name="password" type="password" required minLength={8} placeholder="Password (8+ characters)" />
-      <button className="btn big">Sign Up</button>{msg && <p className="ok">{msg}</p>}</form>
-    <p>Already have an account? <Link to="/customer/login"><b>Login</b></Link></p></main>
-}
-export function ForgotPassword() {
-  const [msg, setMsg] = useState('')
-  return <main className="section narrow"><Label>Forgot Password</Label><h2>Password <span>reset</span></h2>
-    <form className="form" onSubmit={async e => { e.preventDefault(); if (!supabase) return; const email = String(new FormData(e.currentTarget).get('email'))
-      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/customer/login' })
-      setMsg(error ? error.message : 'Reset link sent to your email (once the email service is connected). Check your inbox.') }}>
-      <input name="email" type="email" required placeholder="Your email address" /><button className="btn big">Send Reset Link</button>{msg && <p className="ok">{msg}</p>}</form></main>
-}
+export function Login() { return <PasswordlessAuth /> }
+export function Signup() { return <PasswordlessAuth /> }
+export function ForgotPassword() { return <PasswordlessAuth /> }
 export function Account() {
   const { menu, add } = useCtx(); const nav = useNavigate()
   const [user, setUser] = useState<any>(null); const [orders, setOrders] = useState<Order[]>([]); const [addrs, setAddrs] = useState<any[]>([])
