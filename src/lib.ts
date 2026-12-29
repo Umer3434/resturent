@@ -26,26 +26,43 @@ export const imageSrcSet = (url: string, width: number) => url && /images\.(unsp
 // Saved profile name / Google name — check every place Supabase puts it.
 // user_metadata can lose the Google name after a profile save, but
 // identities[].identity_data keeps the original Google name, so check both.
-export function profileName(user: any): string {
-  if (!user) return ''
-  const prefix = (user.email || '').split('@')[0].toLowerCase()
-  const pick = (o: any) => {
-    if (!o) return ''
-    const joined = [o.given_name, o.family_name].filter(Boolean).join(' ')
-    for (const v of [o.full_name, o.name, o.display_name, joined]) {
-      const t = typeof v === 'string' ? v.trim() : ''
-      // Ignore a value that is just the email prefix (not a real name).
-      if (t && t.toLowerCase() !== prefix) return t
-    }
-    return ''
+function pickName(user: any, o: any): string {
+  if (!o) return ''
+  const prefix = (user?.email || '').split('@')[0].toLowerCase()
+  const joined = [o.given_name, o.family_name].filter(Boolean).join(' ')
+  for (const v of [o.full_name, o.name, o.display_name, joined]) {
+    const t = typeof v === 'string' ? v.trim() : ''
+    // Ignore a value that is just the email prefix (not a real name).
+    if (t && t.toLowerCase() !== prefix) return t
   }
-  const fromMeta = pick(user.user_metadata)
-  if (fromMeta) return fromMeta
+  return ''
+}
+// Name saved on the profile (synced from Google, see CustomerLayout).
+export function savedName(user: any): string { return user ? pickName(user, user.user_metadata) : '' }
+// Name fetched from the linked Google identity itself.
+export function googleName(user: any): string {
+  if (!user) return ''
   for (const id of user.identities || []) {
-    const n = pick(id?.identity_data)
+    if (id?.provider !== 'google') continue
+    const n = pickName(user, id.identity_data)
     if (n) return n
   }
-  return pick(user.app_metadata)
+  return ''
+}
+export const hasGoogleIdentity = (user: any): boolean =>
+  Boolean(user?.identities?.some((id: any) => id?.provider === 'google'))
+export function profileName(user: any): string {
+  if (!user) return ''
+  // Google name first: it is the source of truth, not editable on the site.
+  const fromGoogle = googleName(user)
+  if (fromGoogle) return fromGoogle
+  const fromMeta = savedName(user)
+  if (fromMeta) return fromMeta
+  for (const id of user.identities || []) {
+    const n = pickName(user, id?.identity_data)
+    if (n) return n
+  }
+  return pickName(user, user.app_metadata)
 }
 export function displayName(user: any): string {
   return profileName(user) || (user?.email || '').split('@')[0]

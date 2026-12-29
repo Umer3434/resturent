@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { AREAS, displayName, profileName, imageSrcSet, optimizeImage, calcTotals, DEALS, statusSteps, validatePromo, GALLERY, SAMPLE_BLOG, SAMPLE_CHEFS, SAMPLE_MENU, SAMPLE_REVIEWS, fixChefImage, fixMenuImage, fmtDate, loadOrders, notify, rs, saveOrder, supabase, type CartLine, type ContentItem, type Deal, type MenuItem, type Notif, type Order, type Review, type Settings } from './lib'
+import { AREAS, displayName, profileName, googleName, savedName, hasGoogleIdentity, imageSrcSet, optimizeImage, calcTotals, DEALS, statusSteps, validatePromo, GALLERY, SAMPLE_BLOG, SAMPLE_CHEFS, SAMPLE_MENU, SAMPLE_REVIEWS, fixChefImage, fixMenuImage, fmtDate, loadOrders, notify, rs, saveOrder, supabase, type CartLine, type ContentItem, type Deal, type MenuItem, type Notif, type Order, type Review, type Settings } from './lib'
 
 export type Ctx = { menu: MenuItem[]; cart: CartLine[]; add: (i: MenuItem, size: string, opts?: { unit: number; label: string; qty: number }) => void; openCart: () => void; userEmail: string; userName: string; profile: { name: string; phone: string; address: string; area: string }; setQty: (idx: number, q: number) => void; clear: () => void; deals: Deal[]; content: ContentItem[]; reviews: Review[]; settings: Settings | null }
 let ctx: Ctx
@@ -39,11 +39,17 @@ export function CustomerLayout() {
   useEffect(() => { document.title = 'Shola Pizza — Karachi'; const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) e.target.classList.add('in') }), { threshold: .08 })
     const scan = () => document.querySelectorAll('section,.card,.feature').forEach(el => { if (!el.classList.contains('reveal')) { el.classList.add('reveal'); io.observe(el) } })
     scan(); const mo = new MutationObserver(scan); mo.observe(document.body, { childList: true, subtree: true }); return () => { io.disconnect(); mo.disconnect() } }, [])
-  useEffect(() => { let refreshed = false
+  useEffect(() => { let refreshed = false; let syncing = ''
     const apply = (user: any) => { setUserEmail(user?.email || ''); setUserName(user ? displayName(user) : '')
       const m = user?.user_metadata || {}; setProfile({ name: profileName(user), phone: m.phone || '', address: m.address || '', area: m.area || '' })
-      // Session copy can miss the Google name; fetch the fresh user once.
-      if (user && !profileName(user) && !refreshed && supabase) { refreshed = true; supabase.auth.getUser().then(({ data }) => { if (data.user) apply(data.user) }) } }
+      if (!user || !supabase) return
+      // Session copy can miss identities/Google name; fetch the fresh user once.
+      if (!profileName(user) && !refreshed) { refreshed = true; supabase.auth.getUser().then(({ data }) => { if (data.user) apply(data.user) }); return }
+      // Google se fetched naam profile mein save kar do, taake har jagah wahi dikhe.
+      const gName = googleName(user)
+      if (gName && savedName(user) !== gName && syncing !== user.id + gName) { syncing = user.id + gName
+        supabase.auth.updateUser({ data: { full_name: gName, name: gName, display_name: gName } })
+          .then(({ data }) => { if (data.user) apply(data.user) }) } }
     supabase?.auth.getSession().then(({ data }) => apply(data.session?.user))
     const { data: sub } = supabase?.auth.onAuthStateChange((_e, session) => apply(session?.user)) || { data: null }; return () => sub?.subscription.unsubscribe() }, [])
   const add = (item: MenuItem, size: string, opts?: { unit: number; label: string; qty: number }) => {
@@ -618,6 +624,8 @@ function ReviewForm({ order, phone }: { order: Order; phone: string }) {
 function authError(message: string, provider?: string) {
   if (/provider.*not enabled|unsupported provider|provider is not enabled|validation_failed/i.test(message))
     return `${provider || 'This login'} is not enabled yet. Please enable it in the Supabase dashboard (Authentication > Providers), then try again.`
+  if (/manual.*linking|linking.*disabled/i.test(message)) return 'Google connect karne ke liye Supabase dashboard mein Authentication > Sign In / Providers mein "Enable Manual Linking" on karein, phir dobara try karein.'
+  if (/already linked|identity.*exists/i.test(message)) return 'Ye Google account pehle se kisi account se linked hai. Logout karke "Continue with Google" se login karein, naam Google se aa jayega.'
   if (/rate limit|too many/i.test(message)) return 'Too many attempts. Please wait a few minutes and try again.'
   if (/expired|invalid.*token|token.*invalid|otp/i.test(message)) return 'That code is wrong or expired. Please request a new code.'
   if (/email.*not.*enabled|signups? not allowed|email provider/i.test(message)) return 'Email login is not enabled yet in the Supabase dashboard (Authentication > Providers > Email).'
@@ -643,7 +651,8 @@ function PasswordlessAuth() {
   const oauth = async (provider: 'google') => { setErr(''); setMsg('')
     if (!supabase) { setErr('Accounts need Supabase connected. Guest checkout still works.'); return }
     setBusy(provider)
-    const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + '/customer' } })
+    const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + '/customer/profile?google=connected',
+      scopes: 'openid email profile', queryParams: { prompt: 'select_account' } } })
     if (error) { setBusy(''); setErr(authError(error.message, 'Google')) } }
   return <main className="section narrow x-authpage"><Label>Customer Login</Label><h2>Welcome <span>back</span></h2>
     <p className="note">No password needed. Continue with Google, or enter your email and we will send you a one-time code.</p>
@@ -671,13 +680,25 @@ export function ForgotPassword() { return <PasswordlessAuth /> }
 export function Account() {
   const { menu, add } = useCtx(); const nav = useNavigate()
   const [user, setUser] = useState<any>(null); const [orders, setOrders] = useState<Order[]>([]); const [addrs, setAddrs] = useState<any[]>([])
-  const [favs, setFavs] = useState<string[]>([]); const [myReviews, setMyReviews] = useState<Review[]>([]); const [msg, setMsg] = useState('')
+  const [favs, setFavs] = useState<string[]>([]); const [myReviews, setMyReviews] = useState<Review[]>([]); const [msg, setMsg] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
   const load = async () => { if (!supabase) return; const { data: { session } } = await supabase.auth.getSession()
-    if (!session) { nav('/customer/login'); return } setUser(session.user)
-    const { data: os } = await supabase.from('orders').select('*').eq('email', session.user.email).order('created_at', { ascending: false })
+    if (!session) { nav('/customer/login'); return }
+    // Fresh user: identities (Google naam) session copy mein aksar nahi hote.
+    const { data: fresh } = await supabase.auth.getUser()
+    let me: any = fresh.user || session.user
+    const gName = googleName(me)
+    if (gName && savedName(me) !== gName) {
+      const { data: upd } = await supabase.auth.updateUser({ data: { full_name: gName, name: gName, display_name: gName } })
+      if (upd.user) me = upd.user }
+    setUser(me)
+    const q = new URLSearchParams(location.search)
+    if (q.get('error') || q.get('error_description')) setErr(authError(q.get('error_description') || q.get('error') || '', 'Google'))
+    else if (q.get('google')) setMsg(gName ? `Google connected ✓ Naam Google se le liya: ${gName}` : 'Google connected ✓')
+    if (q.get('google') || q.get('error')) history.replaceState(null, '', location.pathname)
+    const { data: os } = await supabase.from('orders').select('*').eq('email', me.email).order('created_at', { ascending: false })
     if (os) setOrders(os.map((d: any) => ({ id: d.order_number, customer: d.customer_name, phone: d.phone, address: d.address, total: d.total, status: d.status, payment: d.payment_method, created_at: d.created_at, items: d.items })))
-    const { data: ad } = await supabase.from('customer_addresses').select('*').eq('user_id', session.user.id); if (ad) setAddrs(ad)
-    const { data: fv } = await supabase.from('favourites').select('item_name').eq('user_id', session.user.id); if (fv) setFavs(fv.map((x: any) => x.item_name))
+    const { data: ad } = await supabase.from('customer_addresses').select('*').eq('user_id', me.id); if (ad) setAddrs(ad)
+    const { data: fv } = await supabase.from('favourites').select('item_name').eq('user_id', me.id); if (fv) setFavs(fv.map((x: any) => x.item_name))
     const { data: rv } = await supabase.from('reviews').select('*').order('created_at', { ascending: false })
     if (rv && os) { const mine = new Set(os.map((o: any) => o.order_number)); setMyReviews((rv as Review[]).filter(r => mine.has(r.order_number))) } }
   useEffect(() => { load() }, [])
@@ -686,14 +707,33 @@ export function Account() {
   const toggleFav = async (name: string) => { if (!supabase) return
     if (favs.includes(name)) await supabase.from('favourites').delete().eq('user_id', user.id).eq('item_name', name)
     else await supabase.from('favourites').insert({ user_id: user.id, item_name: name }); load() }
+  const connectGoogle = async () => { if (!supabase) return; setErr(''); setMsg(''); setBusy(true)
+    // Existing email account mein Google identity jodo, taake naam Google se fetch ho.
+    const { error } = await supabase.auth.linkIdentity({ provider: 'google', options: {
+      redirectTo: location.origin + '/customer/profile?google=linked',
+      scopes: 'openid email profile', queryParams: { prompt: 'select_account' } } })
+    if (error) { setBusy(false); setErr(authError(error.message, 'Google')) } }
+  const refreshGoogleName = async () => { if (!supabase) return; setErr(''); setBusy(true)
+    const { data } = await supabase.auth.getUser(); let me: any = data.user
+    const gName = googleName(me)
+    if (me && gName && savedName(me) !== gName) {
+      const { data: upd } = await supabase.auth.updateUser({ data: { full_name: gName, name: gName, display_name: gName } })
+      if (upd.user) me = upd.user }
+    setBusy(false); if (me) setUser(me)
+    setMsg(gName ? `Naam Google se le liya: ${gName}` : 'Google account mein naam nahi mila. Google account mein naam set karke dobara try karein.') }
   const m = user.user_metadata || {}
-  return <main className="section narrow"><Label>My Profile</Label><h2>{displayName(user)}</h2><p>{user.email}</p>{msg && <p className="ok">{msg}</p>}
+  return <main className="section narrow"><Label>My Profile</Label><h2>{displayName(user)}</h2><p>{user.email}</p>{msg && <p className="ok">{msg}</p>}{err && <p className="err">{err}</p>}
+    {hasGoogleIdentity(user)
+      ? <p className="note">Google connected ✓ — naam Google se liya jata hai.{!googleName(user) && <> <button type="button" className="btn small ghost" disabled={busy} onClick={refreshGoogleName}>{busy ? 'Google se le raha hai...' : 'Google se naam refresh karein'}</button></>}</p>
+      : <div className="feature"><p className="note">Naam Google se lene ke liye apna Google account connect karein. Naam type nahi karna parega.</p>
+        <button type="button" className="x-oauthbtn" disabled={busy} onClick={connectGoogle}><span className="x-googleg" aria-hidden="true">G</span>{busy ? 'Opening Google...' : 'Connect Google — naam Google se lein'}</button></div>}
     <h3>Profile Details</h3>
     <form className="form feature" key={profileName(user) + m.phone + m.address} onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget)
-      const data = { display_name: String(f.get('full_name') || '').trim(), full_name: String(f.get('full_name') || '').trim(), name: String(f.get('full_name') || '').trim(), phone: String(f.get('phone') || '').trim(), address: String(f.get('address') || '').trim(), area: String(f.get('area') || '').trim() }
+      const gName = profileName(user)
+      const data = { ...(gName ? { display_name: gName, full_name: gName, name: gName } : {}), phone: String(f.get('phone') || '').trim(), address: String(f.get('address') || '').trim(), area: String(f.get('area') || '').trim() }
       const { data: upd, error } = await supabase!.auth.updateUser({ data })
-      if (error) setMsg(error.message); else { setUser(upd.user); setMsg('Profile saved ✓ Your name, phone and address will fill in at checkout.') } }}>
-      <label>Full name<input name="full_name" required placeholder="Your name" defaultValue={profileName(user)} /></label>
+      if (error) setMsg(error.message); else { setUser(upd.user); setMsg('Profile saved ✓ Phone and address will fill in at checkout.') } }}>
+      <label>Full name (Google se)<input name="full_name" readOnly aria-readonly="true" placeholder="Connect Google to fetch your name" value={profileName(user)} /></label>
       <label>Phone<input name="phone" placeholder="Phone (03xx-xxxxxxx)" defaultValue={m.phone || ''} /></label>
       <label>Default delivery address<input name="address" placeholder="House, street, block" defaultValue={m.address || ''} /></label>
       <label>Area<input name="area" placeholder="Area (e.g. Gulshan-e-Iqbal)" defaultValue={m.area || ''} /></label>
