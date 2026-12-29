@@ -371,9 +371,9 @@ export function AdminMenu({ stock = false }: { stock?: boolean } = {}) {
     const { error } = await supabase.from('menu_items').update(fields).eq('id', item.id)
     setMsg(error ? error.message : item.name + ' saved ✓'); if (!error) audit(team?.email || '', 'Menu update', item.name)
   }
-  const add = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget)
+  const add = async (e: any) => { e.preventDefault(); const form = e.currentTarget; const f = new FormData(form)
     const { error } = await supabase!.from('menu_items').insert({ name: f.get('name'), description: f.get('description'), price: Number(f.get('price')), category: f.get('category'), image: f.get('image') })
-    setMsg(error ? error.message : 'New item added ✓'); if (!error) { audit(team?.email || '', 'Menu add', String(f.get('name'))); load(); e.currentTarget.reset() } }
+    setMsg(error ? error.message : 'New item added ✓'); if (!error) { audit(team?.email || '', 'Menu add', String(f.get('name'))); load(); form.reset() } }
   const del = async (item: MenuItem) => { if (!confirm(item.name + ' delete?')) return; const { error } = await supabase!.from('menu_items').delete().eq('id', item.id); setMsg(error ? error.message : item.name + ' deleted'); if (!error) { audit(team?.email || '', 'Menu delete', item.name); load() } }
   const cats = Array.from(new Set(menu.map(m => m.category)))
   return <Guard roles={['Owner', 'Manager', 'Order Staff']}><Head label={stock ? "Stock" : "Menu"} title={stock ? "Menu Stock" : "Menu Items, Prices & Stock"} />
@@ -399,10 +399,10 @@ export function AdminDeals() {
   const load = () => { supabase?.from('deals').select('*').order('sort_order').then(({ data }) => data && setDeals(data as Deal[])); supabase?.from('promo_codes').select('*').order('code').then(({ data }) => data && setPromos(data as Promo[])) }
   useEffect(() => { load() }, [])
   const dealSave = async (d: Deal) => { const { error } = await supabase!.from('deals').update({ name: d.name, description: d.description, price: d.price, image: d.image, active: d.active, tag: d.tag || null, old_price: d.old_price || null }).eq('id', d.id); setMsg(error ? error.message : d.name + ' save ✓'); audit(team?.email || '', 'Deal update', d.name) }
-  const dealAdd = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget); const { error } = await supabase!.from('deals').insert({ name: f.get('name'), description: f.get('description'), price: Number(f.get('price')), image: f.get('image') }); setMsg(error ? error.message : 'Deal added ✓'); if (!error) { load(); e.currentTarget.reset() } }
-  const promoAdd = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget)
+  const dealAdd = async (e: any) => { e.preventDefault(); const form = e.currentTarget; const f = new FormData(form); const { error } = await supabase!.from('deals').insert({ name: f.get('name'), description: f.get('description'), price: Number(f.get('price')), image: f.get('image') }); setMsg(error ? error.message : 'Deal added ✓'); if (!error) { load(); form.reset() } }
+  const promoAdd = async (e: any) => { e.preventDefault(); const form = e.currentTarget; const f = new FormData(form)
     const { error } = await supabase!.from('promo_codes').insert({ code: String(f.get('code')).toUpperCase(), discount_percent: Number(f.get('percent')), min_order: Number(f.get('min') || 0), usage_limit: f.get('limit') ? Number(f.get('limit')) : null, expires_at: f.get('expires') || null })
-    setMsg(error ? error.message : 'Promo code created ✓'); if (!error) { audit(team?.email || '', 'Promo add', String(f.get('code'))); load(); e.currentTarget.reset() } }
+    setMsg(error ? error.message : 'Promo code created ✓'); if (!error) { audit(team?.email || '', 'Promo add', String(f.get('code'))); load(); form.reset() } }
   const promoPatch = async (p: Promo, fields: Partial<Promo>) => { const { error } = await supabase!.from('promo_codes').update(fields).eq('id', p.id); setMsg(error ? error.message : p.code + ' update ✓'); load() }
   return <Guard roles={['Owner', 'Manager']}><Head label="Deals & Promos" title="Deals and Promo Codes" />{msg && <p className="ok">{msg}</p>}
     <h3>Deals</h3>
@@ -518,9 +518,9 @@ export function AdminContent() {
   const load = () => supabase?.from('content_items').select('*').order('sort_order').then(({ data }) => data && setItems(data as ContentItem[]))
   useEffect(() => { load() }, [])
   const save = async (c: ContentItem) => { const { error } = await supabase!.from('content_items').update({ title: c.title, subtitle: c.subtitle, body: c.body, image: c.image, active: c.active, sort_order: c.sort_order }).eq('id', c.id); setMsg(error ? error.message : c.title + ' save ✓'); audit(team?.email || '', 'Content update', c.type + ': ' + c.title) }
-  const add = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget)
+  const add = async (e: any) => { e.preventDefault(); const form = e.currentTarget; const f = new FormData(form)
     const { error } = await supabase!.from('content_items').insert({ type, title: f.get('title'), subtitle: f.get('subtitle'), body: f.get('body'), image: f.get('image'), sort_order: items.filter(i => i.type === type).length + 1 })
-    setMsg(error ? error.message : 'Content added ✓'); if (!error) { load(); e.currentTarget.reset() } }
+    setMsg(error ? error.message : 'Content added ✓'); if (!error) { load(); form.reset() } }
   return <Guard roles={['Owner', 'Manager', 'Content Editor']}><Head label="Content" title="Website Content" />{msg && <p className="ok">{msg}</p>}
     <div className="row wrap">{CONTENT_TYPES.map(([t, label]) => <button key={t} className={'tab' + (type === t ? ' active' : '')} onClick={() => setType(t)}>{label}</button>)}</div>
     <form className="form feature" onSubmit={add}><h3>Add New {type}</h3><input name="title" required placeholder="Title" /><input name="subtitle" placeholder="Subtitle / role" />
@@ -585,15 +585,15 @@ export function AdminTeam() {
     if (!row?.invite_token) throw new Error('Invite link nahi bana.')
     return location.origin + '/admin/invite?token=' + encodeURIComponent(row.invite_token)
   }
-  const inviteMember = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget)
+  const inviteMember = async (e: any) => { e.preventDefault(); const form = e.currentTarget; const f = new FormData(form)
     const email = String(f.get('email') || '').trim().toLowerCase(); const role = String(f.get('role') || 'Manager'); const name = String(f.get('name') || '').trim()
     if (!email) return
     if (members.some(m => m.email.toLowerCase() === email)) { setMsg('Ye email pehle se team member hai.'); return }
     try { const link = await makeInviteLink(name, email, role)
       setInviteLink(link); setInviteFor(`${name || email} · ${role}`)
-      audit(team?.email || '', 'Team invite link', email + ' · ' + role); load(); e.currentTarget.reset()
       setMsg('Invite link ban gaya ✓ Neeche wala link copy karke member ko bhej dein. Link 7 din valid hai aur sirf ek dafa use hoga.')
-    } catch (ex: any) { setMsg('Invite link nahi bana: ' + (ex?.message || ex) + ' — agar pehli dafa hai to schema.sql ka naya hissa ek dafa run karna hoga.') } }
+      form.reset(); load(); audit(team?.email || '', 'Team invite link', email + ' · ' + role)
+    } catch (ex: any) { const m = String(ex?.message || ex); setMsg('Invite link nahi bana: ' + m + (/team_invites|create_team_invite|schema cache/i.test(m) ? ' — agar pehli dafa hai to schema.sql ka naya hissa ek dafa run karna hoga.' : '')) } }
   const regenerateInvite = async (inv: TeamInvite) => {
     try { const link = await makeInviteLink(inv.name || '', inv.email, inv.role)
       setInviteLink(link); setInviteFor(`${inv.name?.trim() || inv.email} · ${inv.role}`)
@@ -666,9 +666,9 @@ export function AdminNotifications() {
   }
   return <Guard roles={['Owner', 'Manager', 'Order Staff']}><Head label="Notifications" title="Notifications" />{msg && <p className="ok">{msg}</p>}
     {rows.some(r => !r.is_read) && <button className="btn small" onClick={() => mark()}>Mark All Read</button>}
-    <form className="form feature" onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget)
+    <form className="form feature" onSubmit={async e => { e.preventDefault(); const form = e.currentTarget; const f = new FormData(form)
       const { error } = await supabase!.from('notifications').insert({ phone: '', order_number: '', title: f.get('headline'), body: f.get('message') })
-      setMsg(error ? error.message : 'Announcement saved ✓'); if (!error) { load(); e.currentTarget.reset() } }}>
+      setMsg(error ? error.message : 'Announcement saved ✓'); if (!error) { load(); form.reset() } }}>
       <h3>Announce an Offer</h3><input name="headline" required placeholder="Headline" /><input name="message" required placeholder="Message" />
       <button className="btn">SEND ANNOUNCEMENT</button></form>
     {rows.map(r => <div className="feature" key={r.id}><div className="row between"><strong>{r.title}</strong><span>{r.is_read ? 'Read' : '● Unread'}</span></div>
@@ -693,12 +693,12 @@ export function AdminSecurity() {
     if (!error) { authName = v; if (team) team.name = v; supabase!.from('team_members').update({ name: v }).eq('user_id', team?.user_id || '').then(() => {}) }
     setMsg(error ? error.message : 'Name saved ✓ Ab admin mein yehi naam dikhega.') }
   useEffect(() => { supabase?.auth.mfa.listFactors().then(({ data }) => setFactors(data?.totp || [])) }, [])
-  const change = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget)
+  const change = async (e: any) => { e.preventDefault(); const form = e.currentTarget; const f = new FormData(form)
     const pw = String(f.get('password') || '')
     if (pw.length < 12) { setMsg('Password must be at least 12 characters.'); return }
     if (pw !== String(f.get('confirm') || '')) { setMsg('Passwords do not match.'); return }
     const { error } = await supabase!.auth.updateUser({ password: pw })
-    setMsg(error ? error.message : 'Password changed ✓'); if (!error) { audit(team?.email || '', 'Password changed', ''); e.currentTarget.reset() } }
+    setMsg(error ? error.message : 'Password changed ✓'); if (!error) { audit(team?.email || '', 'Password changed', ''); form.reset() } }
   return <Guard roles={['Owner', 'Manager', 'Order Staff', 'Content Editor']}><Head label="My Security" title="My Security" />{msg && <p className="ok">{msg}</p>}
     <div className="feature"><h3>Account</h3><p><b>{teamName()}</b> · {team?.role}{lastLogin ? ' · Last login ' + fmtDate(lastLogin) : ''}</p>
       <p className="a-dim">{team?.email}</p>

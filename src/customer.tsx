@@ -415,10 +415,10 @@ export function Contact() {
         <p className="x-open"><i />Open now</p></div>
     </div>
     <div className="feature x-contactform"><h3>SEND A MESSAGE</h3>
-    <form className="form" onSubmit={async e => { e.preventDefault(); setErr(''); const f = new FormData(e.currentTarget)
+    <form className="form" onSubmit={async e => { e.preventDefault(); setErr(''); const form = e.currentTarget; const f = new FormData(form)
       if (!supabase) { setErr('Messages need Supabase connected. Please call the shop.'); return }
       const { error } = await supabase.from('contact_messages').insert({ name: f.get('name'), phone: f.get('phone'), message: f.get('message') })
-      if (error) setErr(error.message); else { setMsg('Message received. We will contact you soon.'); e.currentTarget.reset() } }}>
+      if (error) setErr(error.message); else { setMsg('Message received. We will contact you soon.'); form.reset() } }}>
       <label>Your name<input name="name" required placeholder="Your name" /></label>
       <label>Phone<input name="phone" required placeholder="Phone (03xx-xxxxxxx)" /></label>
       <label>Message<textarea name="message" required placeholder="Your message" rows={4} /></label>
@@ -736,8 +736,8 @@ export function Account() {
       <input name="phone" placeholder="Phone" defaultValue={a.phone || ''} />
       <div className="row wrap"><button className="btn small">Save</button>
       <button type="button" className="btn small ghost" onClick={async () => { await supabase!.from('customer_addresses').delete().eq('id', a.id); load() }}>Delete</button></div></form>)}
-    <form className="form feature" onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget)
-      await supabase!.from('customer_addresses').insert({ user_id: user.id, label: f.get('label'), address: f.get('address'), area: f.get('area'), phone: f.get('phone') }); load(); e.currentTarget.reset() }}>
+    <form className="form feature" onSubmit={async e => { e.preventDefault(); const form = e.currentTarget; const f = new FormData(form)
+      await supabase!.from('customer_addresses').insert({ user_id: user.id, label: f.get('label'), address: f.get('address'), area: f.get('area'), phone: f.get('phone') }); load(); form.reset() }}>
       <input name="label" placeholder="Label (Home/Office)" /><input name="address" required placeholder="Full address" />
       <input name="area" placeholder="Area" /><input name="phone" placeholder="Phone" /><button className="btn">Save Address</button></form>
     <h3>Order History</h3>
