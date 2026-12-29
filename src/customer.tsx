@@ -1,14 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { AREAS, calcTotals, DEALS, statusSteps, validatePromo, GALLERY, SAMPLE_BLOG, SAMPLE_CHEFS, SAMPLE_MENU, SAMPLE_REVIEWS, fixChefImage, fixMenuImage, fmtDate, loadOrders, notify, rs, saveOrder, supabase, type CartLine, type ContentItem, type Deal, type MenuItem, type Notif, type Order, type Review, type Settings } from './lib'
+import { AREAS, displayName, imageSrcSet, optimizeImage, calcTotals, DEALS, statusSteps, validatePromo, GALLERY, SAMPLE_BLOG, SAMPLE_CHEFS, SAMPLE_MENU, SAMPLE_REVIEWS, fixChefImage, fixMenuImage, fmtDate, loadOrders, notify, rs, saveOrder, supabase, type CartLine, type ContentItem, type Deal, type MenuItem, type Notif, type Order, type Review, type Settings } from './lib'
 
-export type Ctx = { menu: MenuItem[]; cart: CartLine[]; add: (i: MenuItem, size: string, opts?: { unit: number; label: string; qty: number }) => void; openCart: () => void; userEmail: string; setQty: (idx: number, q: number) => void; clear: () => void; deals: Deal[]; content: ContentItem[]; reviews: Review[]; settings: Settings | null }
+export type Ctx = { menu: MenuItem[]; cart: CartLine[]; add: (i: MenuItem, size: string, opts?: { unit: number; label: string; qty: number }) => void; openCart: () => void; userEmail: string; userName: string; profile: { name: string; phone: string; address: string; area: string }; setQty: (idx: number, q: number) => void; clear: () => void; deals: Deal[]; content: ContentItem[]; reviews: Review[]; settings: Settings | null }
 let ctx: Ctx
 export const useCtx = () => ctx
 
 const Ico = ({ d, size = 20 }: { d: string; size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 const Flame = ({ size = 22 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c1 3-1 4.5-2.2 6C8.6 9.4 8 10.6 8 12a4 4 0 0 0 8 0c0-1-.4-1.9-1-2.8-.3 1-.9 1.7-1.8 2.1C13.7 8.6 14.5 5 12 2zm0 20a7 7 0 0 1-7-7c0-2.4 1.1-4.3 2.4-6C8.9 7 10.4 5.2 10.8 2.6c2.9 1.7 4.6 4.4 4.9 7.2.5-.5.9-1.1 1.2-1.9 1.2 1.5 2.1 3.4 2.1 5.6a7 7 0 0 1-7 7.5z" /></svg>
 const Logo = () => <Link to="/customer" className="x-logo"><span className="x-logocircle"><Flame /></span><span className="x-logotext">SHOLA<em>PIZZA</em></span></Link>
+// Optimized image: right-sized Unsplash/Pexels URL + srcSet, lazy unless hero/eager.
+export function FastImg({ src, w = 640, eager = false, ...rest }: { src: string; w?: number; eager?: boolean } & React.ImgHTMLAttributes<HTMLImageElement>) {
+  return <img {...rest} src={optimizeImage(src, w)} srcSet={imageSrcSet(src, w)} sizes={rest.sizes || `(max-width: 640px) 90vw, ${w}px`}
+    loading={eager ? 'eager' : 'lazy'} decoding="async" width={rest.width || w} height={rest.height || Math.round(w * 0.75)}
+    ref={el => { if (el && eager) el.setAttribute('fetchpriority', 'high') }} />
+}
 const Socials = ({ social }: { social?: Record<string,string> } = {}) => <span className="x-socials">
   <a href={social?.facebook || '#'} target={social?.facebook ? '_blank' : undefined} rel="noreferrer" aria-label="Facebook"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M14 9h3l-.5 3H14v10h-3.5V12H8V9h2.5V7c0-2.5 1.5-4 4-4H17v3h-1.8c-1 0-1.2.4-1.2 1.2V9z" /></svg></a>
   <a href={social?.instagram || '#'} target={social?.instagram ? '_blank' : undefined} rel="noreferrer" aria-label="Instagram"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.2" cy="6.8" r="1" fill="currentColor" stroke="none" /></svg></a>
@@ -29,11 +35,14 @@ export function CustomerLayout() {
     supabase?.from('content_items').select('*').eq('active', true).order('sort_order').then(({ data }) => { if (data?.length) setContent((data as ContentItem[]).map(c => c.type === 'chef' ? { ...c, image: fixChefImage(c.title, c.image) } : c)) })
     supabase?.from('reviews').select('*').eq('status', 'Approved').order('created_at', { ascending: false }).then(({ data }) => { if (data?.length) setReviews(data as Review[]) })
     supabase?.from('shop_settings').select('*').eq('id', 1).maybeSingle().then(({ data }) => { if (data) setSettings(data as Settings) }) }, [])
-  const [drawer, setDrawer] = useState(false); const [userEmail, setUserEmail] = useState(''); const [mobileOpen, setMobileOpen] = useState(false)
+  const [drawer, setDrawer] = useState(false); const [userEmail, setUserEmail] = useState(''); const [userName, setUserName] = useState(''); const [profile, setProfile] = useState({ name: '', phone: '', address: '', area: '' }); const [mobileOpen, setMobileOpen] = useState(false)
   useEffect(() => { document.title = 'Shola Pizza — Karachi'; const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) e.target.classList.add('in') }), { threshold: .08 })
     const scan = () => document.querySelectorAll('section,.card,.feature').forEach(el => { if (!el.classList.contains('reveal')) { el.classList.add('reveal'); io.observe(el) } })
     scan(); const mo = new MutationObserver(scan); mo.observe(document.body, { childList: true, subtree: true }); return () => { io.disconnect(); mo.disconnect() } }, [])
-  useEffect(() => { supabase?.auth.getSession().then(({ data }) => setUserEmail(data.session?.user.email || '')); const { data: sub } = supabase?.auth.onAuthStateChange((_e, session) => setUserEmail(session?.user.email || '')) || { data: null }; return () => sub?.subscription.unsubscribe() }, [])
+  useEffect(() => { const apply = (user: any) => { setUserEmail(user?.email || ''); setUserName(user ? displayName(user) : '')
+      const m = user?.user_metadata || {}; setProfile({ name: (m.full_name || m.name || '').trim(), phone: m.phone || '', address: m.address || '', area: m.area || '' }) }
+    supabase?.auth.getSession().then(({ data }) => apply(data.session?.user))
+    const { data: sub } = supabase?.auth.onAuthStateChange((_e, session) => apply(session?.user)) || { data: null }; return () => sub?.subscription.unsubscribe() }, [])
   const add = (item: MenuItem, size: string, opts?: { unit: number; label: string; qty: number }) => {
     const mult = size === 'Small' ? 0.7 : size === 'Large' ? 1.35 : 1
     const unit = opts?.unit ?? Math.round(item.price * mult); const qty = opts?.qty ?? 1
@@ -41,7 +50,7 @@ export function CustomerLayout() {
     setCart(c => { const i = c.findIndex(l => l.item.name === lineItem.name && l.size === size && l.unit === unit); if (i >= 0) { const n = [...c]; n[i] = { ...n[i], qty: n[i].qty + qty }; return n } return [...c, { item: lineItem, size, qty, unit }] })
     setDrawer(true)
   }
-  ctx = { menu, cart, deals, content, reviews, settings, add, openCart: () => setDrawer(true), userEmail, setQty: (idx, q) => setCart(c => q <= 0 ? c.filter((_, i) => i !== idx) : c.map((l, i) => i === idx ? { ...l, qty: q } : l)), clear: () => setCart([]) }
+  ctx = { menu, cart, deals, content, reviews, settings, add, openCart: () => setDrawer(true), userEmail, userName, profile, setQty: (idx, q) => setCart(c => q <= 0 ? c.filter((_, i) => i !== idx) : c.map((l, i) => i === idx ? { ...l, qty: q } : l)), clear: () => setCart([]) }
   const count = cart.reduce((s, l) => s + l.qty, 0)
   const links: [string, string][] = [['Home', '/customer'], ['Menu', '/customer/menu'], ['Deals', '/customer/deals'], ['Gallery', '/customer/gallery'], ['Contact', '/customer/contact']]
   return <div>
@@ -56,7 +65,7 @@ export function CustomerLayout() {
       <Logo />
       <div className="x-navright">
         <Link to="/customer/menu" aria-label="Search" className="x-iconbtn"><Ico d="M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm4.5 10.5L21 21" /></Link>
-        {userEmail ? <Link to="/customer/account" className="x-login"><Ico d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8c1-3.5 3.8-5 7-5s6 1.5 7 5" size={18} /><span className="x-loginlabel">{userEmail.split('@')[0]}</span></Link>
+        {userEmail ? <Link to="/customer/profile" className="x-login" aria-label={userName}><Ico d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8c1-3.5 3.8-5 7-5s6 1.5 7 5" size={18} /><span className="x-loginlabel">{userName}</span></Link>
           : <Link to="/customer/login" className="x-login"><Ico d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8c1-3.5 3.8-5 7-5s6 1.5 7 5" size={18} /><span className="x-loginlabel">LOGIN</span></Link>}
         <button className="x-iconbtn x-cart" aria-label="Cart" onClick={() => setDrawer(true)}><Ico d="M3 4h2l2.4 12.2A2 2 0 0 0 9.4 18h8.4a2 2 0 0 0 2-1.6L21 8H6m3 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm9 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2z" />{count > 0 && <span className="x-badge">{count}</span>}</button>
         <Link to="/customer/menu" className="x-ordernow">ORDER NOW</Link>
@@ -64,7 +73,7 @@ export function CustomerLayout() {
     </div>
     {mobileOpen && <nav className="x-mobilemenu">
       {links.map(([t, p]) => <NavLink key={p} to={p} end={p === '/customer'} onClick={() => setMobileOpen(false)}>{t}</NavLink>)}
-      {userEmail ? <Link to="/customer/account" onClick={() => setMobileOpen(false)}>My Account</Link> : <Link to="/customer/login" onClick={() => setMobileOpen(false)}>Login</Link>}
+      {userEmail ? <Link to="/customer/profile" onClick={() => setMobileOpen(false)}>{userName}</Link> : <Link to="/customer/login" onClick={() => setMobileOpen(false)}>Login</Link>}
       <Link to="/customer/track" onClick={() => setMobileOpen(false)}>Track Order</Link>
       <Link to="/customer/menu" className="x-ordernow x-full" onClick={() => setMobileOpen(false)}>ORDER NOW</Link>
     </nav>}
@@ -75,7 +84,7 @@ export function CustomerLayout() {
       <div className="x-footgrid">
         <div><Logo /><p>Stone-baked pizzas with a desi soul, fired fresh in Gulshan-e-Iqbal and delivered blazing hot across Karachi.</p><Socials social={settings?.social} /></div>
         <div><h4>VISIT US</h4><p>{settings?.address || 'Shop 12, Main Boulevard, Gulshan-e-Iqbal, Karachi'}<br />{settings?.phone || '0300-0000000'}</p>
-          <nav className="x-footlinks">{links.map(([t, p]) => <Link key={p} to={p}>{t}</Link>)}<Link to="/customer/track">Track Order</Link><Link to="/customer/account">My Account</Link></nav></div>
+          <nav className="x-footlinks">{links.map(([t, p]) => <Link key={p} to={p}>{t}</Link>)}<Link to="/customer/track">Track Order</Link><Link to="/customer/profile">{userEmail ? userName : 'My Account'}</Link></nav></div>
         <div><h4>WORKING HOURS</h4>
           {[['Monday–Thursday', '12:00 PM–12:00 AM'], ['Friday–Saturday', '12:00 PM–2:00 AM'], ['Sunday', '1:00 PM–12:00 AM']].map(([d, h]) => <p className="x-hours" key={d}><span>{d}</span><i /><span>{h}</span></p>)}
           <p className="x-open"><i />Open now</p></div>
@@ -102,7 +111,7 @@ function ItemPopup({ item, close }: { item: MenuItem; close: () => void }) {
   const base = Math.round(item.price * (size === 'Small' ? 0.7 : size === 'Large' ? 1.35 : 1)) + (crust === 'Cheese-Stuffed' ? 299 : 0)
   const unit = base + TOPPINGS.filter(([t]) => tops.includes(t)).reduce((sum, [, p]) => sum + p, 0)
   return <div className="modalback" onClick={close}><div className="modal" onClick={e => e.stopPropagation()}>
-    <img src={item.image} alt={item.name} /><h3>{item.name}</h3><p>{item.description}</p>
+    <FastImg w={800} src={item.image} alt={item.name} /><h3>{item.name}</h3><p>{item.description}</p>
     <p className="label">SIZE</p><div className="row wrap">{['Small', 'Medium', 'Large'].map(x => <button key={x} className={'tab' + (size === x ? ' active' : '')} onClick={() => setSize(x)}>{x}</button>)}</div>
     <p className="label">CRUST</p><div className="row wrap">{['Classic Hand-Tossed', 'Thin & Crispy', 'Cheese-Stuffed', 'Garlic Butter Edge'].map(x => <button key={x} className={'tab' + (crust === x ? ' active' : '')} onClick={() => setCrust(x)}>{x}{x === 'Cheese-Stuffed' ? ' +Rs. 299' : ''}</button>)}</div>
     <p className="label">EXTRA TOPPINGS</p><div className="row wrap">{TOPPINGS.map(([t, price]) => <label key={t}><input type="checkbox" checked={tops.includes(t)} onChange={e => setTops(e.target.checked ? [...tops, t] : tops.filter(x => x !== t))} /> {t} +{rs(price)}</label>)}</div>
@@ -113,7 +122,7 @@ function ItemPopup({ item, close }: { item: MenuItem; close: () => void }) {
 }
 function ItemCard({ item }: { item: MenuItem }) {
   const [open, setOpen] = useState(false)
-  return <article className="card"><div className="imgwrap"><img src={item.image} alt={item.name} loading="lazy" /></div><h3>{item.name}</h3><p>{item.description}</p>
+  return <article className="card"><div className="imgwrap"><FastImg w={640} src={item.image} alt={item.name} /></div><h3>{item.name}</h3><p>{item.description}</p>
     <div className="row between"><strong>{rs(item.price)}</strong><span className="note">{item.category}</span></div>
     <button className="btn" disabled={!item.available} onClick={() => setOpen(true)}>{item.available ? 'ADD TO CART' : 'Sold Out'}</button>
     {open && <ItemPopup item={item} close={() => setOpen(false)} />}</article>
@@ -147,8 +156,8 @@ export function Home() {
     { eyebrow: 'Hot Deals Every Day', l1: 'Family Feast', l2: 'From Rs. 3,499' }]
   useEffect(() => { setSlide(0); if (slides.length < 2) return; const t = setInterval(() => setSlide(v => (v + 1) % slides.length), 5000); return () => clearInterval(t) }, [slides.length])
   const s = slides[slide % slides.length] || slides[0]
-  const img = (id: string) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=900&q=80`
-  const P = { tikka: img('photo-1565299624946-b28f40a0ae38'), cheesepull: img('photo-1574071318508-1cdbab80d002'), margherita: img('photo-1571407970349-bc81e7e96d47'), bbq: 'https://images.pexels.com/photos/29839587/pexels-photo-29839587.jpeg?auto=compress&cs=tinysrgb&w=900', wings: img('photo-1608039755401-742074f0548d'), veggie: img('photo-1511689660979-10d2b1aada49'), oven: img('photo-1513104890138-7c749659a591'), pepperoni: img('photo-1628840042765-356cda07504e'), special: img('photo-1593560708920-61dd98c46a4e') }
+  const img = (id: string) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=640&q=70`
+  const P = { tikka: img('photo-1565299624946-b28f40a0ae38'), cheesepull: img('photo-1574071318508-1cdbab80d002'), margherita: img('photo-1571407970349-bc81e7e96d47'), bbq: 'https://images.pexels.com/photos/29839587/pexels-photo-29839587.jpeg?auto=compress&cs=tinysrgb&w=640', wings: img('photo-1608039755401-742074f0548d'), veggie: img('photo-1511689660979-10d2b1aada49'), oven: img('photo-1513104890138-7c749659a591'), pepperoni: img('photo-1628840042765-356cda07504e'), special: img('photo-1593560708920-61dd98c46a4e') }
   const find = (name: string, price: number, image: string, description = ''): MenuItem => menu.find(m => m.name === name) || { id: name, name, description, price, category: 'Pizzas', image, available: true }
   const iconic = [
     { item: find('Shola Special', 1499, P.special, 'Our signature — tikka, fajita, olives, jalapenos and double cheese.'), badge: 'Spicy Fire', old: 1699, desc: 'Our signature — tikka, fajita, olives, jalapenos and double cheese.' },
@@ -160,15 +169,15 @@ export function Home() {
       { name: 'Chicken Tikka', desc: 'Smoky tikka chicken, onions, green chillies, mozzarella.', price: 1199, image: P.tikka },
       { name: 'BBQ Chicken', desc: 'Char-grilled BBQ chicken, red onions, smoky sauce.', price: 1249, image: P.bbq },
       { name: 'Pepperoni Blast', desc: 'Double pepperoni, mozzarella, oregano dust.', price: 1399, image: P.pepperoni },
-      { name: 'Classic Margherita', desc: 'San Marzano tomato, fresh mozzarella, basil.', price: 899, image: 'https://images.pexels.com/photos/19102880/pexels-photo-19102880.jpeg?auto=compress&cs=tinysrgb&w=900' },
+      { name: 'Classic Margherita', desc: 'San Marzano tomato, fresh mozzarella, basil.', price: 899, image: 'https://images.pexels.com/photos/19102880/pexels-photo-19102880.jpeg?auto=compress&cs=tinysrgb&w=640' },
       { name: 'Veggie Supreme', desc: 'Mushrooms, olives, capsicum, sweet corn, onions.', price: 1049, image: P.veggie },
-      { name: 'Shola Special', desc: 'Tikka, fajita, olives, jalapenos, double cheese.', price: 1499, image: 'https://images.pexels.com/photos/4042014/pexels-photo-4042014.jpeg?auto=compress&cs=tinysrgb&w=900' }],
+      { name: 'Shola Special', desc: 'Tikka, fajita, olives, jalapenos, double cheese.', price: 1499, image: 'https://images.pexels.com/photos/4042014/pexels-photo-4042014.jpeg?auto=compress&cs=tinysrgb&w=640' }],
     Sides: [
-      { name: 'Cheesy Garlic Bread', desc: 'Buttery garlic bread with herbs.', price: 449, image: 'https://images.pexels.com/photos/6170675/pexels-photo-6170675.jpeg?auto=compress&cs=tinysrgb&w=900' },
+      { name: 'Cheesy Garlic Bread', desc: 'Buttery garlic bread with herbs.', price: 449, image: 'https://images.pexels.com/photos/6170675/pexels-photo-6170675.jpeg?auto=compress&cs=tinysrgb&w=640' },
       { name: 'Flame Hot Wings (6 pc)', desc: '6 wings, smoky BBQ glaze.', price: 649, image: P.wings },
       { name: 'Loaded Cheese Fries', desc: 'Cheese sauce, chicken chunks, jalapenos.', price: 549, image: img('photo-1573080496219-bb080dd4f877') }],
     Pastas: [
-      { name: 'Chicken Alfredo Pasta', desc: 'Creamy white sauce, grilled chicken, parmesan.', price: 949, image: 'https://images.pexels.com/photos/5175578/pexels-photo-5175578.jpeg?auto=compress&cs=tinysrgb&w=900' },
+      { name: 'Chicken Alfredo Pasta', desc: 'Creamy white sauce, grilled chicken, parmesan.', price: 949, image: 'https://images.pexels.com/photos/5175578/pexels-photo-5175578.jpeg?auto=compress&cs=tinysrgb&w=640' },
       { name: 'Tikka Masala Pasta', desc: 'Tikka chicken tossed in spicy creamy sauce.', price: 899, image: img('photo-1621996346565-e3dbc646d9a9') }],
     Deals: [
       { name: 'Duo Deal', desc: '2 Medium pizzas + loaded fries.', price: 2199, image: P.cheesepull },
@@ -195,9 +204,9 @@ export function Home() {
   return <main>
     <section className="x-hero"><div className="x-wrap x-herogrid">
       <div className="x-collage x-col-l">
-        <img className="x-h36 x-tilt-l" src={P.tikka} alt="Chicken Tikka pizza" /><span />
-        <img className="x-wide x-h44" src={P.cheesepull} alt="Cheese pull pizza" />
-        <img className="x-h36 x-tilt-r" src={P.margherita} alt="Margherita pizza" /><span />
+        <FastImg eager w={480} className="x-h36 x-tilt-l" src={P.tikka} alt="Chicken Tikka pizza" /><span />
+        <FastImg eager w={480} className="x-wide x-h44" src={P.cheesepull} alt="Cheese pull pizza" />
+        <FastImg eager w={480} className="x-h36 x-tilt-r" src={P.margherita} alt="Margherita pizza" /><span />
       </div>
       <div className="x-herocentre">
         <p className="x-label">{s.eyebrow}</p>
@@ -207,21 +216,21 @@ export function Home() {
         <div className="x-dots">{slides.map((_, i) => <button key={i} className={i === slide ? 'on' : ''} onClick={() => setSlide(i)} aria-label={'Slide ' + (i + 1)} />)}</div>
       </div>
       <div className="x-collage x-col-r">
-        <img className="x-wide x-h44" src={P.bbq} alt="BBQ Chicken pizza" />
-        <img className="x-h36 x-tilt-r" src={P.wings} alt="Chicken wings" />
-        <img className="x-h36 x-tilt-l" src={P.veggie} alt="Veggie pizza" />
+        <FastImg eager w={480} className="x-wide x-h44" src={P.bbq} alt="BBQ Chicken pizza" />
+        <FastImg eager w={480} className="x-h36 x-tilt-r" src={P.wings} alt="Chicken wings" />
+        <FastImg eager w={480} className="x-h36 x-tilt-l" src={P.veggie} alt="Veggie pizza" />
       </div>
-      <div className="x-heromobile"><img src={P.tikka} alt="Chicken Tikka pizza" /><img src={P.cheesepull} alt="Cheese pull pizza" /><img src={P.margherita} alt="Margherita pizza" /></div>
+      <div className="x-heromobile"><FastImg eager w={480} src={P.tikka} alt="Chicken Tikka pizza" /><FastImg eager w={480} src={P.cheesepull} alt="Cheese pull pizza" /><FastImg eager w={480} src={P.margherita} alt="Margherita pizza" /></div>
     </div></section>
 
     <div className="x-ticker"><div className="x-tickertrack">{[0, 1].map(k => <span className="x-tickerchunk" key={k}>
       {(content.filter(x => x.type === 'ticker').length ? content.filter(x => x.type === 'ticker').map(x => x.title.toUpperCase()) : ['ORDER ONLINE', 'HOT DEALS', 'FREE DELIVERY OVER RS. 2,500', 'STONE-BAKED FRESH', 'OPEN TILL LATE']).map((t, i) =>
-        <span className="x-tickeritem" key={i}>{t}<img src={galleryPics[i % galleryPics.length]} alt="" /></span>)}
+        <span className="x-tickeritem" key={i}>{t}<FastImg w={160} src={galleryPics[i % galleryPics.length]} alt="" /></span>)}
     </span>)}</div></div>
 
     <section className="x-section"><div className="x-wrap x-center">
       <p className="x-label">What We Do</p>
-      <h2 className="x-bigline">WE FIRE <img className="x-pill" src={P.oven} alt="" /> STONE-BAKED PIZZAS WITH DESI SOUL <img className="x-pill" src={P.tikka} alt="" /> AND DELIVER THEM BLAZING HOT <img className="x-pill" src={P.cheesepull} alt="" /> TO YOUR DOOR.</h2>
+      <h2 className="x-bigline">WE FIRE <FastImg w={240} className="x-pill" src={P.oven} alt="" /> STONE-BAKED PIZZAS WITH DESI SOUL <FastImg w={240} className="x-pill" src={P.tikka} alt="" /> AND DELIVER THEM BLAZING HOT <FastImg w={240} className="x-pill" src={P.cheesepull} alt="" /> TO YOUR DOOR.</h2>
       <Link className="x-play" to="/customer/gallery" aria-label="Watch our story"><span className="x-playcircle">▶</span><span className="x-playlabel"><span>WATCH</span><span>OUR STORY</span></span></Link>
       <div className="x-grid4 x-stagger">
         {[['M3 7h11v10H3zM14 10h4l3 3v4h-7zM7 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'Free Delivery', 'Free on orders over Rs. 2,500 within our delivery areas.'],
@@ -238,7 +247,7 @@ export function Home() {
         <button className="x-arrow" aria-label="Previous" onClick={() => setIconicIdx((iconicIdx + 2) % 3)}>←</button>
         <div className="x-iconicgrid">{order3.map((c, i) => <article className={'x-iconic' + (i === 1 ? ' centre' : ' side')} key={c.item.name}>
           {c.badge && <span className="x-badge2">{c.badge}</span>}
-          <img src={c.item.image} alt={c.item.name} />
+          <FastImg w={400} src={c.item.image} alt={c.item.name} />
           <h3>{c.item.name}</h3><Stars /><p>{c.desc}</p>
           <p className="x-price">{c.old > 0 && <s>{rs(c.old)}</s>}{rs(c.item.price)}</p>
           <button className="x-btn x-full" onClick={() => add(c.item, 'Medium')}>ADD TO CART</button>
@@ -256,7 +265,7 @@ export function Home() {
           <div><strong>{m.name}</strong><p>{m.desc}</p></div><span className="x-leader" /><span className="x-rowprice">{rs(m.price)}</span>
           <button className="x-addsmall" onClick={e => { e.stopPropagation(); add(find(m.name, m.price, m.image, m.desc), 'Medium') }}>ADD TO CART</button>
         </div>)}</div>
-        <div className="x-selphoto"><img src={sel.image} alt={sel.name} /><div className="x-seloverlay">
+        <div className="x-selphoto"><FastImg w={800} src={sel.image} alt={sel.name} /><div className="x-seloverlay">
           <h3>{sel.name}</h3><p>{sel.desc}</p><div className="x-rowbetween"><span className="x-price">{rs(sel.price)}</span><Stars /></div>
         </div></div>
       </div>
@@ -284,7 +293,7 @@ export function Home() {
     <section className="x-section"><div className="x-wrap x-center">
       <Head label="The Fire Keepers">Meet Our Chefs</Head>
       <div className="x-grid4 x-stagger2">{chefs.map(c => <article className="x-chef" key={c.name}>
-        <img src={c.image} alt={c.name} /><h3>{c.name}</h3><p className="x-label">{c.role}</p></article>)}</div>
+        <FastImg w={560} src={c.image} alt={c.name} /><h3>{c.name}</h3><p className="x-label">{c.role}</p></article>)}</div>
     </div></section>
 
     <section className="x-section x-slate"><div className="x-wrap x-slategrid">
@@ -300,7 +309,7 @@ export function Home() {
         </div>
         <Link className="x-btn" to="/customer/menu">VIEW OUR MENU</Link>
       </div>
-      <img className="x-slatephoto" src={P.oven} alt="Stone oven pizza" />
+      <FastImg w={800} className="x-slatephoto" src={P.oven} alt="Stone oven pizza" />
     </div></section>
 
     <section className="x-section"><div className="x-wrap x-gallerygrid">
@@ -310,7 +319,7 @@ export function Home() {
         <p>Every plate that leaves our kitchen is photographed by hunger first — fire, cheese and happy faces, straight from our stone oven.</p>
         <Link className="x-btn" to="/customer/gallery">VIEW GALLERY</Link>
       </div>
-      <div className="x-mosaic">{galleryPics.map((g, i) => <img key={i} className={i === 2 ? 'tall' : ''} src={g} alt="Shola Pizza gallery" />)}</div>
+      <div className="x-mosaic">{galleryPics.map((g, i) => <FastImg w={480} key={i} className={i === 2 ? 'tall' : ''} src={g} alt="Shola Pizza gallery" />)}</div>
     </div></section>
 
     <section className="x-section x-alt"><div className="x-wrap">
@@ -340,7 +349,7 @@ export function Home() {
       <Head label="From The Shola Journal">Food Blog</Head>
       <div className="x-bloggrid">
         {(content.filter(x => x.type === 'blog').length ? content.filter(x => x.type === 'blog').slice(0, 2).map(x => ({ date: x.subtitle, title: x.title, body: x.body, image: x.image })) : SAMPLE_BLOG.map(x => ({ date: x.subtitle, title: x.title, body: x.body, image: x.image })))
-          .map(b => <article className="x-blog" key={b.title}><img src={b.image} alt={b.title} />
+          .map(b => <article className="x-blog" key={b.title}><FastImg w={640} src={b.image} alt={b.title} />
             <div><p className="x-label">{b.date}</p><h3>{b.title}</h3><p>{b.body}</p><Link className="x-readmore" to="/customer/blog">READ MORE →</Link></div></article>)}
       </div>
     </div></section>
@@ -348,7 +357,7 @@ export function Home() {
     <section className="x-section x-alt"><div className="x-wrap x-center">
       <Head label="Save Big, Eat Bigger">Most Popular Deals</Head>
       <div className="x-grid3">{deals3.map(d => <article className="x-deal" key={d.name}>
-        <img src={d.image} alt={d.name} /><span className="x-dealtag">{d.tag}</span>
+        <FastImg w={640} src={d.image} alt={d.name} /><span className="x-dealtag">{d.tag}</span>
         <div className="x-dealbody"><h3>{d.name}</h3><p>{d.desc}</p>
           <p className="x-price">{d.old > 0 && <s>{rs(d.old)}</s>}{rs(d.price)}</p>
           <button className="x-btn x-full" onClick={() => add(find(d.name, d.price, d.image, d.desc), 'Medium')}>ADD DEAL</button>
@@ -366,14 +375,14 @@ export function Menu() {
     <div className="row wrap">{cats.map(c => <button key={c} className={'tab' + (cat===c?' active':'')} onClick={() => setCat(c)}>{c}</button>)}<input placeholder="Search tikka, wings, pasta…" value={q} onChange={e => setQ(e.target.value)} /></div>
     {list.length ? <div className="grid3">{list.map(i => <ItemCard key={i.id} item={i} />)}</div> : <p className="empty">No items found.</p>}</main>
 }
-export function Deals() { const { deals, add } = useCtx(); return <main className="section"><Label>Hot Deals</Label><h2>Save big, <span>eat bigger</span></h2><div className="grid3">{deals.map(d => <article className="card" key={d.id}><div className="imgwrap"><img src={d.image} alt={d.name} /></div><h3>{d.name}</h3><p>{d.description}</p><strong>{rs(d.price)}</strong><button className="btn" onClick={() => add({ id: d.id, name: d.name, description: d.description, price: d.price, category: 'Deals', image: d.image, available: true }, 'Medium')}>ADD DEAL</button></article>)}</div><p className="note">Promo code? Add a deal, then enter your code and tap APPLY in the cart or checkout.</p></main> }
+export function Deals() { const { deals, add } = useCtx(); return <main className="section"><Label>Hot Deals</Label><h2>Save big, <span>eat bigger</span></h2><div className="grid3">{deals.map(d => <article className="card" key={d.id}><div className="imgwrap"><FastImg w={640} src={d.image} alt={d.name} /></div><h3>{d.name}</h3><p>{d.description}</p><strong>{rs(d.price)}</strong><button className="btn" onClick={() => add({ id: d.id, name: d.name, description: d.description, price: d.price, category: 'Deals', image: d.image, available: true }, 'Medium')}>ADD DEAL</button></article>)}</div><p className="note">Promo code? Add a deal, then enter your code and tap APPLY in the cart or checkout.</p></main> }
 export function Gallery() { const { content } = useCtx(); const pics = content.filter(c => c.type === 'gallery'); const [big, setBig] = useState('')
   const srcs = pics.length ? pics.map(c => c.image) : GALLERY
   return <main className="section"><Label>From Our Kitchen</Label><h2>Fire, Cheese <span>&amp; Happy Faces</span></h2>
-  <div className="gallery">{srcs.map((g,i) => <img key={i} src={g} alt="Shola Pizza gallery" loading="lazy" onClick={() => setBig(g)} style={{cursor:'pointer'}} />)}</div>
-  {big && <div className="modalback" onClick={() => setBig('')}><div className="modal" onClick={e => e.stopPropagation()}><img src={big} alt="Shola Pizza" /><button className="btn ghost" onClick={() => setBig('')}>Close</button></div></div>}</main> }
-export function Chefs() { const { content } = useCtx(); const chefs = content.filter(c => c.type === 'chef').length ? content.filter(c => c.type === 'chef') : SAMPLE_CHEFS; return <main className="section"><Label>The Fire Keepers</Label><h2>Meet Our <span>Chefs</span></h2><div className="grid4">{chefs.map(c => <article className="card" key={c.id}><div className="imgwrap"><img src={c.image} alt={c.title} /></div><h3>{c.title}</h3><p className="label">{c.subtitle}</p><p>{c.body}</p></article>)}</div></main> }
-export function Blog() { const { content } = useCtx(); const posts = content.filter(c => c.type === 'blog').length ? content.filter(c => c.type === 'blog') : SAMPLE_BLOG; return <main className="section"><Label>From The Shola Journal</Label><h2>Food <span>Blog</span></h2><div className="grid3">{posts.map(c => <article className="card" key={c.id}><div className="imgwrap"><img src={c.image} alt={c.title} /></div><p className="label">{c.subtitle}</p><h3>{c.title}</h3><p>{c.body}</p></article>)}</div></main> }
+  <div className="gallery">{srcs.map((g,i) => <FastImg w={640} key={i} src={g} alt="Shola Pizza gallery" onClick={() => setBig(g)} style={{cursor:'pointer'}} />)}</div>
+  {big && <div className="modalback" onClick={() => setBig('')}><div className="modal" onClick={e => e.stopPropagation()}><FastImg w={1000} src={big} alt="Shola Pizza" /><button className="btn ghost" onClick={() => setBig('')}>Close</button></div></div>}</main> }
+export function Chefs() { const { content } = useCtx(); const chefs = content.filter(c => c.type === 'chef').length ? content.filter(c => c.type === 'chef') : SAMPLE_CHEFS; return <main className="section"><Label>The Fire Keepers</Label><h2>Meet Our <span>Chefs</span></h2><div className="grid4">{chefs.map(c => <article className="card" key={c.id}><div className="imgwrap"><FastImg w={560} src={c.image} alt={c.title} /></div><h3>{c.title}</h3><p className="label">{c.subtitle}</p><p>{c.body}</p></article>)}</div></main> }
+export function Blog() { const { content } = useCtx(); const posts = content.filter(c => c.type === 'blog').length ? content.filter(c => c.type === 'blog') : SAMPLE_BLOG; return <main className="section"><Label>From The Shola Journal</Label><h2>Food <span>Blog</span></h2><div className="grid3">{posts.map(c => <article className="card" key={c.id}><div className="imgwrap"><FastImg w={560} src={c.image} alt={c.title} /></div><p className="label">{c.subtitle}</p><h3>{c.title}</h3><p>{c.body}</p></article>)}</div></main> }
 export function ReviewsPage() { const { reviews: realReviews } = useCtx(); const reviews = realReviews.length ? realReviews : SAMPLE_REVIEWS; const avg = (reviews.reduce((s,r) => s+r.rating,0)/reviews.length).toFixed(1)
   return <main className="section"><Label>Customer Reviews</Label><h2>{avg} ★ <span>average rating</span></h2><div className="grid3">{reviews.map(r => <div className="feature" key={r.id}><p className="stars">{'★'.repeat(r.rating)}{'☆'.repeat(5-r.rating)}</p><strong>{r.headline}</strong><p>“{r.body}”</p><strong>{r.customer_name}</strong>{r.reply && <p><b>Shop reply:</b> {r.reply}</p>}</div>)}</div>{!realReviews.length && <p className="note">Sample reviews shown until customer reviews are published.</p>}<WriteReview /></main> }
 export function Notifications() { const [phone, setPhone] = useState(localStorage.getItem('shola-phone') || ''); const [list, setList] = useState<Notif[]>([]); const [msg, setMsg] = useState('')
@@ -450,7 +459,12 @@ export function Cart() {
     <Link className="btn big" to="/customer/checkout">PROCEED TO CHECKOUT</Link></>}</main>
 }
 export function Checkout() {
-  const { cart, clear, userEmail } = useCtx(); const { areas, freeOver } = useAreas()
+  const { cart, clear, userEmail, profile } = useCtx(); const { areas, freeOver } = useAreas()
+  const [savedAddrs, setSavedAddrs] = useState<any[]>([]); const [pickedAddr, setPickedAddr] = useState('')
+  useEffect(() => { if (!userEmail || !supabase) return; supabase.auth.getSession().then(async ({ data }) => { const uid = data.session?.user.id; if (!uid) return; const { data: ad } = await supabase!.from('customer_addresses').select('*').eq('user_id', uid); if (ad?.length) setSavedAddrs(ad) }) }, [userEmail])
+  useEffect(() => { if (profile.area && areas[profile.area] !== undefined) setArea(profile.area) }, [profile.area])
+  const picked = savedAddrs.find(a => String(a.id) === pickedAddr)
+  const prefill = { name: profile.name, phone: picked?.phone || profile.phone, address: picked?.address || profile.address }
   const [done, setDone] = useState<Order | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
   const [orderType, setOrderType] = useState('Delivery'); const [area, setArea] = useState(Object.keys(areas)[0])
   const [payment, setPayment] = useState('Cash on Delivery')
@@ -463,7 +477,7 @@ export function Checkout() {
     ? [['Cash on Pickup', 'Pay cash when you collect your order.'], ['JazzCash', 'Mobile wallet payment.'], ['Easypaisa', 'Mobile wallet payment.'], ['Debit/Credit Card', 'Pay securely by card.']]
     : [['Cash on Delivery', 'Pay cash when your order arrives.'], ['JazzCash', 'Mobile wallet payment.'], ['Easypaisa', 'Mobile wallet payment.'], ['Debit/Credit Card', 'Pay securely by card.']]
   return <main className="section"><Label>CHECKOUT</Label><h2>Checkout</h2>
-    <p className="note">{userEmail ? `Ordering as ${userEmail}.` : 'Checkout as guest — no account needed. Add your email to save this order to an account later.'}</p>
+    <p className="note">{userEmail ? `Ordering as ${profile.name || userEmail}.` : 'Checkout as guest — no account needed. Add your email to save this order to an account later.'}</p>
     <form className="x-checkoutgrid" onSubmit={async e => { e.preventDefault(); setBusy(true); setErr(''); const f = new FormData(e.currentTarget)
       let pct = percent
       if (promoCode) { const r = await validatePromo(promoCode, sub); pct = r.percent; if (!pct) { setPercent(0); setErr(r.message); setBusy(false); return } }
@@ -478,9 +492,11 @@ export function Checkout() {
       saveOrder(order); localStorage.setItem('shola-phone', order.phone); clear(); setDone(order) }}>
       <div className="x-checkleft">
         <section className="feature"><h3>YOUR DETAILS</h3><div className="form">
-          <label>Full name<input name="name" required placeholder="Full name" /></label>
-          <label>Phone<input name="phone" required placeholder="Phone (03xx-xxxxxxx)" /></label>
-          {orderType === 'Delivery' && <label>Delivery address<input name="address" required placeholder="Delivery address" /></label>}
+          {savedAddrs.length > 0 && orderType === 'Delivery' && <label>Saved address<select value={pickedAddr} onChange={e => { setPickedAddr(e.target.value); const a = savedAddrs.find(x => String(x.id) === e.target.value); if (a?.area && areas[a.area] !== undefined) setArea(a.area) }}>
+            <option value="">Use my profile address</option>{savedAddrs.map(a => <option key={a.id} value={a.id}>{a.label || 'Address'} — {a.address}{a.area ? ', ' + a.area : ''}</option>)}</select></label>}
+          <label>Full name<input key={'n' + prefill.name} name="name" required placeholder="Full name" defaultValue={prefill.name} /></label>
+          <label>Phone<input key={'p' + prefill.phone} name="phone" required placeholder="Phone (03xx-xxxxxxx)" defaultValue={prefill.phone} /></label>
+          {orderType === 'Delivery' && <label>Delivery address<input key={'a' + prefill.address} name="address" required placeholder="Delivery address" defaultValue={prefill.address} /></label>}
           <label>Email (optional)<input name="email" type="email" placeholder="Email (optional)" defaultValue={userEmail} /></label>
         </div></section>
         <section className="feature"><h3>PAYMENT</h3>
@@ -667,11 +683,29 @@ export function Account() {
   const toggleFav = async (name: string) => { if (!supabase) return
     if (favs.includes(name)) await supabase.from('favourites').delete().eq('user_id', user.id).eq('item_name', name)
     else await supabase.from('favourites').insert({ user_id: user.id, item_name: name }); load() }
-  return <main className="section narrow"><Label>My Account</Label><h2>{user.user_metadata?.name || user.email}</h2><p>{user.email}</p>{msg && <p className="ok">{msg}</p>}
+  const m = user.user_metadata || {}
+  return <main className="section narrow"><Label>My Profile</Label><h2>{displayName(user)}</h2><p>{user.email}</p>{msg && <p className="ok">{msg}</p>}
+    <h3>Profile Details</h3>
+    <form className="form feature" key={m.full_name + m.phone + m.address} onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget)
+      const data = { full_name: String(f.get('full_name') || '').trim(), name: String(f.get('full_name') || '').trim(), phone: String(f.get('phone') || '').trim(), address: String(f.get('address') || '').trim(), area: String(f.get('area') || '').trim() }
+      const { data: upd, error } = await supabase!.auth.updateUser({ data })
+      if (error) setMsg(error.message); else { setUser(upd.user); setMsg('Profile saved ✓ Your name, phone and address will fill in at checkout.') } }}>
+      <label>Full name<input name="full_name" required placeholder="Your name" defaultValue={m.full_name || m.name || ''} /></label>
+      <label>Phone<input name="phone" placeholder="Phone (03xx-xxxxxxx)" defaultValue={m.phone || ''} /></label>
+      <label>Default delivery address<input name="address" placeholder="House, street, block" defaultValue={m.address || ''} /></label>
+      <label>Area<input name="area" placeholder="Area (e.g. Gulshan-e-Iqbal)" defaultValue={m.area || ''} /></label>
+      <button className="btn">Save Profile</button></form>
     <button className="btn ghost" onClick={async () => { await supabase?.auth.signOut(); location.href = '/customer' }}>Logout</button>
-    <h3>Saved Addresses</h3>
-    {addrs.map(a => <div className="line" key={a.id}><span><b>{a.label}</b> — {a.address}, {a.area} · {a.phone}</span>
-      <button className="btn small ghost" onClick={async () => { await supabase!.from('customer_addresses').delete().eq('id', a.id); load() }}>Delete</button></div>)}
+    <h3>Saved Addresses</h3><p className="note">Saved addresses appear at checkout so you do not type them again.</p>
+    {addrs.map(a => <form className="form feature" key={a.id} onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget)
+        const { error } = await supabase!.from('customer_addresses').update({ label: f.get('label'), address: f.get('address'), area: f.get('area'), phone: f.get('phone') }).eq('id', a.id)
+        setMsg(error ? error.message : 'Address saved ✓'); load() }}>
+      <input name="label" placeholder="Label (Home/Office)" defaultValue={a.label || ''} />
+      <input name="address" required placeholder="Full address" defaultValue={a.address || ''} />
+      <input name="area" placeholder="Area" defaultValue={a.area || ''} />
+      <input name="phone" placeholder="Phone" defaultValue={a.phone || ''} />
+      <div className="row wrap"><button className="btn small">Save</button>
+      <button type="button" className="btn small ghost" onClick={async () => { await supabase!.from('customer_addresses').delete().eq('id', a.id); load() }}>Delete</button></div></form>)}
     <form className="form feature" onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget)
       await supabase!.from('customer_addresses').insert({ user_id: user.id, label: f.get('label'), address: f.get('address'), area: f.get('area'), phone: f.get('phone') }); load(); e.currentTarget.reset() }}>
       <input name="label" placeholder="Label (Home/Office)" /><input name="address" required placeholder="Full address" />

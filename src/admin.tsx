@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { ORDER_STATUSES, SAMPLE_MENU, audit, fmtDate, loadOrders, notify, rs, supabase, supabaseConfigured, type ContentItem, type Deal, type MenuItem, type Order, type Promo, type Review } from './lib'
+import { ORDER_STATUSES, optimizeImage, SAMPLE_MENU, audit, fmtDate, loadOrders, notify, rs, supabase, supabaseConfigured, type ContentItem, type Deal, type MenuItem, type Order, type Promo, type Review } from './lib'
 
 type Team = { user_id: string; email: string; role: string; active?: boolean }
 let team: Team | null = null
@@ -267,7 +267,7 @@ export function AdminMenu({ stock = false }: { stock?: boolean } = {}) {
       <input name="image" placeholder="Photo URL (https://...)" /><button className="btn">Add Item</button></form>}
     {cats.map(cat => <div key={cat}><h3>{cat}</h3>
       {menu.filter(m => m.category === cat && m.name.toLowerCase().includes(q.toLowerCase())).map(m => { const i = menu.indexOf(m); const set = (patch: Partial<MenuItem>) => setMenu(ms => ms.map((x, j) => j === i ? { ...x, ...patch } : x))
-        return <div className="line" key={m.id}>{m.image && <img className="thumb" src={m.image} alt={m.name} />}
+        return <div className="line" key={m.id}>{m.image && <img className="thumb" src={optimizeImage(m.image, 200)} alt={m.name} loading="lazy" decoding="async" width={64} height={64} />}
           {manage ? <><input value={m.name} onChange={e => set({ name: e.target.value })} /><input value={m.category} onChange={e => set({ category: e.target.value })} /><input value={m.description} placeholder="Description" onChange={e => set({ description: e.target.value })} />
             <input type="number" value={m.price} onChange={e => set({ price: Number(e.target.value) })} /><input value={m.image} placeholder="Photo URL" onChange={e => set({ image: e.target.value })} /></>
           : <span>{m.name} · {rs(m.price)}</span>}
@@ -292,7 +292,7 @@ export function AdminDeals() {
     <form className="form feature" onSubmit={dealAdd}><input name="name" required placeholder="Deal name" /><input name="description" placeholder="What is in the deal" />
       <div className="row wrap"><input name="price" type="number" required placeholder="Price (Rs.)" /><input name="image" placeholder="Photo URL" /></div><button className="btn">Add Deal</button></form>
     {deals.map((d, i) => { const set = (patch: Partial<Deal>) => setDeals(ds => ds.map((x, j) => j === i ? { ...x, ...patch } : x))
-      return <div className="line" key={d.id}>{d.image && <img className="thumb" src={d.image} alt={d.name} />}<input value={d.name} onChange={e => set({ name: e.target.value })} />
+      return <div className="line" key={d.id}>{d.image && <img className="thumb" src={optimizeImage(d.image, 200)} alt={d.name} loading="lazy" decoding="async" width={64} height={64} />}<input value={d.name} onChange={e => set({ name: e.target.value })} />
         <input value={d.description} onChange={e => set({ description: e.target.value })} /><input type="number" value={d.price} onChange={e => set({ price: Number(e.target.value) })} /><input value={d.tag || ''} placeholder="Tag" onChange={e => set({ tag: e.target.value })} /><input type="number" value={d.old_price || ''} placeholder="Old price" onChange={e => set({ old_price: Number(e.target.value) })} /><input value={d.image} placeholder="Photo URL" onChange={e => set({ image: e.target.value })} />
         <label><input type="checkbox" checked={d.active} onChange={e => set({ active: e.target.checked })} /> Active</label>
         <button className="btn small" onClick={() => dealSave(d)}>Save</button>
@@ -409,7 +409,7 @@ export function AdminContent() {
     <form className="form feature" onSubmit={add}><h3>Add New {type}</h3><input name="title" required placeholder="Title" /><input name="subtitle" placeholder="Subtitle / role" />
       <textarea name="body" placeholder="Text / description" rows={3} /><input name="image" placeholder="Photo URL (https://...)" /><button className="btn">Add</button></form>
     {items.filter(c => c.type === type).map(c => { const i = items.indexOf(c); const set = (patch: Partial<ContentItem>) => setItems(cs => cs.map((x, j) => j === i ? { ...x, ...patch } : x))
-      return <div className="feature" key={c.id}>{c.image && <img className="thumb big" src={c.image} alt={c.title} />}
+      return <div className="feature" key={c.id}>{c.image && <img className="thumb big" src={optimizeImage(c.image, 400)} alt={c.title} loading="lazy" decoding="async" width={160} height={120} />}
         <div className="form"><input value={c.title} onChange={e => set({ title: e.target.value })} /><input value={c.subtitle} placeholder="Subtitle" onChange={e => set({ subtitle: e.target.value })} />
         <textarea value={c.body} rows={2} placeholder="Text" onChange={e => set({ body: e.target.value })} /><input value={c.image} placeholder="Photo URL" onChange={e => set({ image: e.target.value })} />
         <div className="row wrap"><label>Order <input type="number" value={c.sort_order} onChange={e => set({ sort_order: Number(e.target.value) })} /></label>

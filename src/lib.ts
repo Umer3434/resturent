@@ -9,8 +9,27 @@ export type MenuItem = { id: string; name: string; description: string; price: n
 export type CartLine = { item: MenuItem; size: string; qty: number; unit: number }
 export type Order = { id: string; customer: string; phone: string; address: string; total: number; status: string; payment: string; created_at: string; items: string }
 
-const img = (id: string) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=900&q=80`
-const pex = (id: number) => `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=900`
+const img = (id: string) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=640&q=70`
+const pex = (id: number) => `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=640`
+// Rewrite Unsplash/Pexels URLs (incl. huge DB/admin-pasted originals) to the size actually displayed.
+export function optimizeImage(url: string, width = 640): string {
+  if (!url) return url
+  try {
+    const u = new URL(url)
+    if (u.hostname === 'images.unsplash.com') { u.searchParams.set('auto', 'format'); u.searchParams.set('fit', 'crop'); u.searchParams.set('w', String(width)); u.searchParams.set('q', '70'); u.searchParams.delete('h'); return u.toString() }
+    if (u.hostname === 'images.pexels.com') { u.searchParams.set('auto', 'compress'); u.searchParams.set('cs', 'tinysrgb'); u.searchParams.set('w', String(width)); u.searchParams.delete('h'); u.searchParams.delete('dpr'); return u.toString() }
+  } catch { /* keep original */ }
+  return url
+}
+export const imageSrcSet = (url: string, width: number) => url && /images\.(unsplash|pexels)\.com/.test(url)
+  ? `${optimizeImage(url, width)} ${width}w, ${optimizeImage(url, Math.min(width * 2, 1280))} ${Math.min(width * 2, 1280)}w` : undefined
+// Google name first, then saved name, then email prefix — never the full email in the navbar.
+export function displayName(user: any): string {
+  const m = user?.user_metadata || {}
+  const name = (m.full_name || m.name || '').trim()
+  if (name) return name
+  return (user?.email || '').split('@')[0]
+}
 // Verified-correct photos (checked visually 2026-12-29): gender/name-matched chefs + name-matched menu items.
 // Only replaces the known wrong stock IDs below, so a photo the admin sets later is never overridden.
 export const CHEF_IMAGES: Record<string, string> = {

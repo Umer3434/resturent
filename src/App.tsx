@@ -43,6 +43,7 @@ export default function App() {
       <Route path="signup" element={<Signup />} />
       <Route path="forgot-password" element={<ForgotPassword />} />
       <Route path="account" element={<Account />} />
+      <Route path="profile" element={<Account />} />
     </Route>
     <Route path="/admin" element={<AdminLayout />}>
       <Route index element={<Dashboard />} />

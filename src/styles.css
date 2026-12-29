@@ -644,3 +644,9 @@ body{background:#111111;overflow-x:hidden}
  .x-logotext{font-size:18px}
  .x-burger{width:40px;height:40px}
 }
+
+/* ===== name pill + fast images ===== */
+.x-login{cursor:pointer;font-family:inherit}
+.x-loginlabel{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+img{background:#262626}
+@media(max-width:420px){.x-loginlabel{max-width:88px}}

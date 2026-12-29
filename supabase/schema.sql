@@ -231,26 +231,26 @@ insert into public.shop_settings (id) values (1) on conflict (id) do nothing;
 
 insert into public.menu_items (name, description, price, category, image)
 select * from (values
- ('Chicken Tikka','Smoky tikka chicken, onions, green chillies, mozzarella.',1199,'Pizzas','https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=900&q=80'),
- ('Chicken Fajita','Fajita chicken, capsicum, onions, fajita sauce.',1249,'Pizzas','https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=900&q=80'),
- ('Pepperoni Feast','Double pepperoni, mozzarella, oregano dust.',1499,'Pizzas','https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=900&q=80'),
- ('Veggie Supreme','Mushrooms, olives, capsicum, sweet corn, onions.',999,'Pizzas','https://images.unsplash.com/photo-1511689660979-10d2b1aada49?auto=format&fit=crop&w=900&q=80'),
- ('BBQ Ranch','BBQ chicken, ranch drizzle, red onions.',1349,'Pizzas','https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?auto=format&fit=crop&w=900&q=80'),
- ('Cheese Lovers','Mozzarella, cheddar, parmesan, creamy base.',1099,'Pizzas','https://images.unsplash.com/photo-1548365328-8c6db3220e4c?auto=format&fit=crop&w=900&q=80'),
- ('Garlic Bread','Buttery garlic bread with herbs.',349,'Sides','https://images.unsplash.com/photo-1573140247632-f8fd74997d5c?auto=format&fit=crop&w=900&q=80'),
- ('Chicken Wings','6 wings, smoky BBQ glaze.',549,'Sides','https://images.unsplash.com/photo-1608039755401-742074f0548d?auto=format&fit=crop&w=900&q=80'),
- ('Loaded Fries','Cheese sauce, chicken chunks, jalapenos.',499,'Sides','https://images.unsplash.com/photo-1573080496219-bb080dd4f877?auto=format&fit=crop&w=900&q=80'),
- ('Mint Margarita','Fresh mint, lemon, soda. 500ml.',249,'Drinks','https://images.unsplash.com/photo-1551538827-9c037cb4f32a?auto=format&fit=crop&w=900&q=80'),
- ('Cold Drink 1.5L','Chilled soft drink bottle.',220,'Drinks','https://images.unsplash.com/photo-1581636625402-29b2a704ef13?auto=format&fit=crop&w=900&q=80'),
- ('Choco Lava Cake','Warm chocolate cake, molten centre.',399,'Desserts','https://images.unsplash.com/photo-1606313564200-e75d5e30476c?auto=format&fit=crop&w=900&q=80')
+ ('Chicken Tikka','Smoky tikka chicken, onions, green chillies, mozzarella.',1199,'Pizzas','https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=640&q=70'),
+ ('Chicken Fajita','Fajita chicken, capsicum, onions, fajita sauce.',1249,'Pizzas','https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=640&q=70'),
+ ('Pepperoni Feast','Double pepperoni, mozzarella, oregano dust.',1499,'Pizzas','https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=640&q=70'),
+ ('Veggie Supreme','Mushrooms, olives, capsicum, sweet corn, onions.',999,'Pizzas','https://images.unsplash.com/photo-1511689660979-10d2b1aada49?auto=format&fit=crop&w=640&q=70'),
+ ('BBQ Ranch','BBQ chicken, ranch drizzle, red onions.',1349,'Pizzas','https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?auto=format&fit=crop&w=640&q=70'),
+ ('Cheese Lovers','Mozzarella, cheddar, parmesan, creamy base.',1099,'Pizzas','https://images.unsplash.com/photo-1548365328-8c6db3220e4c?auto=format&fit=crop&w=640&q=70'),
+ ('Garlic Bread','Buttery garlic bread with herbs.',349,'Sides','https://images.unsplash.com/photo-1573140247632-f8fd74997d5c?auto=format&fit=crop&w=640&q=70'),
+ ('Chicken Wings','6 wings, smoky BBQ glaze.',549,'Sides','https://images.unsplash.com/photo-1608039755401-742074f0548d?auto=format&fit=crop&w=640&q=70'),
+ ('Loaded Fries','Cheese sauce, chicken chunks, jalapenos.',499,'Sides','https://images.unsplash.com/photo-1573080496219-bb080dd4f877?auto=format&fit=crop&w=640&q=70'),
+ ('Mint Margarita','Fresh mint, lemon, soda. 500ml.',249,'Drinks','https://images.unsplash.com/photo-1551538827-9c037cb4f32a?auto=format&fit=crop&w=640&q=70'),
+ ('Cold Drink 1.5L','Chilled soft drink bottle.',220,'Drinks','https://images.unsplash.com/photo-1581636625402-29b2a704ef13?auto=format&fit=crop&w=640&q=70'),
+ ('Choco Lava Cake','Warm chocolate cake, molten centre.',399,'Desserts','https://images.unsplash.com/photo-1606313564200-e75d5e30476c?auto=format&fit=crop&w=640&q=70')
 ) as v(name,description,price,category,image)
 where not exists (select 1 from public.menu_items);
 
 insert into public.deals (name, description, price, image, sort_order)
 select * from (values
- ('Family Feast','2 Large pizzas + garlic bread + 1.5L drink',2799,'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=900&q=80',1),
- ('Duo Deal','2 Medium pizzas + loaded fries',1999,'https://images.unsplash.com/photo-1571407970349-bc81e7e96d47?auto=format&fit=crop&w=900&q=80',2),
- ('Solo Treat','1 Small pizza + drink + lava cake',899,'https://images.unsplash.com/photo-1593560708920-61dd98c46a4e?auto=format&fit=crop&w=900&q=80',3)
+ ('Family Feast','2 Large pizzas + garlic bread + 1.5L drink',2799,'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=640&q=70',1),
+ ('Duo Deal','2 Medium pizzas + loaded fries',1999,'https://images.unsplash.com/photo-1571407970349-bc81e7e96d47?auto=format&fit=crop&w=640&q=70',2),
+ ('Solo Treat','1 Small pizza + drink + lava cake',899,'https://images.unsplash.com/photo-1593560708920-61dd98c46a4e?auto=format&fit=crop&w=640&q=70',3)
 ) as v(name,description,price,image,sort_order)
 where not exists (select 1 from public.deals);
 
@@ -261,18 +261,18 @@ insert into public.content_items (type, title, subtitle, body, image, sort_order
 select * from (values
  ('hero','SHOLA HOT. PIZZA PERFECT.','Karachi · Hot & Fresh','Hand-tossed dough, smoky tikka, loaded cheese — delivered hot to your door.','',1),
  ('ticker','ORDER ONLINE ✦ HOT DEALS ✦ FREE DELIVERY OVER RS. 2,500 ✦','','','',1),
- ('chef','Chef Imran','Head Pizza Chef','15 saal ka tajurba, stone-baked perfection.','https://images.unsplash.com/photo-1577219491135-ce391730fb2c?auto=format&fit=crop&w=900&q=80',1),
- ('chef','Chef Ayesha','Dough Specialist','Roz fresh dough, haath se bela hua.','https://images.unsplash.com/photo-1595475207225-428b62bda831?auto=format&fit=crop&w=900&q=80',2),
- ('chef','Chef Bilal','Grill Master','Smoky tikka aur BBQ toppings ke ustaad.','https://images.unsplash.com/photo-1607631568010-a87245c0daf8?auto=format&fit=crop&w=900&q=80',3),
- ('chef','Chef Sana','Dessert Chef','Choco lava cake in ki pehchan hai.','https://images.unsplash.com/photo-1583394293214-28ded15ee548?auto=format&fit=crop&w=900&q=80',4),
- ('gallery','Chicken Tikka','','','https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=900&q=80',1),
- ('gallery','Pepperoni Feast','','','https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=900&q=80',2),
- ('gallery','Family Feast','','','https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=900&q=80',3),
- ('gallery','BBQ Ranch','','','https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?auto=format&fit=crop&w=900&q=80',4),
- ('gallery','Choco Lava','','','https://images.unsplash.com/photo-1606313564200-e75d5e30476c?auto=format&fit=crop&w=900&q=80',5),
- ('gallery','Duo Deal','','','https://images.unsplash.com/photo-1571407970349-bc81e7e96d47?auto=format&fit=crop&w=900&q=80',6),
- ('blog','Perfect Crust Ka Raaz','Kitchen Stories','Hamara dough 24 ghante ferment hota hai, is liye crust halka aur crispy banta hai.','https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=900&q=80',1),
- ('blog','Tikka Pizza Karachi Style','Menu Stories','Smoky tikka, hari mirch aur loaded cheese — Karachi walon ki pehli pasand.','https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=900&q=80',2)
+ ('chef','Chef Imran','Head Pizza Chef','15 saal ka tajurba, stone-baked perfection.','https://images.unsplash.com/photo-1577219491135-ce391730fb2c?auto=format&fit=crop&w=640&q=70',1),
+ ('chef','Chef Ayesha','Dough Specialist','Roz fresh dough, haath se bela hua.','https://images.unsplash.com/photo-1595475207225-428b62bda831?auto=format&fit=crop&w=640&q=70',2),
+ ('chef','Chef Bilal','Grill Master','Smoky tikka aur BBQ toppings ke ustaad.','https://images.unsplash.com/photo-1607631568010-a87245c0daf8?auto=format&fit=crop&w=640&q=70',3),
+ ('chef','Chef Sana','Dessert Chef','Choco lava cake in ki pehchan hai.','https://images.unsplash.com/photo-1583394293214-28ded15ee548?auto=format&fit=crop&w=640&q=70',4),
+ ('gallery','Chicken Tikka','','','https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=640&q=70',1),
+ ('gallery','Pepperoni Feast','','','https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=640&q=70',2),
+ ('gallery','Family Feast','','','https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=640&q=70',3),
+ ('gallery','BBQ Ranch','','','https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?auto=format&fit=crop&w=640&q=70',4),
+ ('gallery','Choco Lava','','','https://images.unsplash.com/photo-1606313564200-e75d5e30476c?auto=format&fit=crop&w=640&q=70',5),
+ ('gallery','Duo Deal','','','https://images.unsplash.com/photo-1571407970349-bc81e7e96d47?auto=format&fit=crop&w=640&q=70',6),
+ ('blog','Perfect Crust Ka Raaz','Kitchen Stories','Hamara dough 24 ghante ferment hota hai, is liye crust halka aur crispy banta hai.','https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=640&q=70',1),
+ ('blog','Tikka Pizza Karachi Style','Menu Stories','Smoky tikka, hari mirch aur loaded cheese — Karachi walon ki pehli pasand.','https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=640&q=70',2)
 ) as v(type,title,subtitle,body,image,sort_order)
 where not exists (select 1 from public.content_items);
 
@@ -418,28 +418,31 @@ grant execute on function public.submit_review(text,text,text,int,text,text) to 
 -- ============ v10 FIXES (re-run this whole file once) ============
 -- Correct photos: gender/name-matched chefs, name-matched menu items.
 -- Guarded by the old wrong image IDs, so admin-chosen photos are not overwritten.
-update public.content_items set image='https://images.pexels.com/photos/8629122/pexels-photo-8629122.jpeg?auto=compress&cs=tinysrgb&w=900'
+update public.content_items set image='https://images.pexels.com/photos/8629122/pexels-photo-8629122.jpeg?auto=compress&cs=tinysrgb&w=640'
   where type='chef' and title in ('Chef Bilal Ahmed','Chef Imran') and image like '%photo-1577219491135-ce391730fb2c%';
-update public.content_items set image='https://images.pexels.com/photos/31065398/pexels-photo-31065398.jpeg?auto=compress&cs=tinysrgb&w=900'
+update public.content_items set image='https://images.pexels.com/photos/31065398/pexels-photo-31065398.jpeg?auto=compress&cs=tinysrgb&w=640'
   where type='chef' and title in ('Chef Areeba Khan','Chef Ayesha') and image like '%photo-1595475207225-428b62bda831%';
-update public.content_items set image='https://images.pexels.com/photos/4253302/pexels-photo-4253302.jpeg?auto=compress&cs=tinysrgb&w=900'
+update public.content_items set image='https://images.pexels.com/photos/4253302/pexels-photo-4253302.jpeg?auto=compress&cs=tinysrgb&w=640'
   where type='chef' and title in ('Chef Daniyal Sheikh','Chef Bilal') and image like '%photo-1607631568010-a87245c0daf8%';
-update public.content_items set image='https://images.pexels.com/photos/4920541/pexels-photo-4920541.jpeg?auto=compress&cs=tinysrgb&w=900'
+update public.content_items set image='https://images.pexels.com/photos/4920541/pexels-photo-4920541.jpeg?auto=compress&cs=tinysrgb&w=640'
   where type='chef' and title in ('Chef Mahnoor Fatima','Chef Sana') and image like '%photo-1583394293214-28ded15ee548%';
 -- Daniyal row may also carry the sample male-portrait ID:
-update public.content_items set image='https://images.pexels.com/photos/4253302/pexels-photo-4253302.jpeg?auto=compress&cs=tinysrgb&w=900'
+update public.content_items set image='https://images.pexels.com/photos/4253302/pexels-photo-4253302.jpeg?auto=compress&cs=tinysrgb&w=640'
   where type='chef' and title='Chef Daniyal Sheikh' and image like '%photo-1583394293214-28ded15ee548%';
-update public.content_items set image='https://images.pexels.com/photos/4920541/pexels-photo-4920541.jpeg?auto=compress&cs=tinysrgb&w=900'
+update public.content_items set image='https://images.pexels.com/photos/4920541/pexels-photo-4920541.jpeg?auto=compress&cs=tinysrgb&w=640'
   where type='chef' and title='Chef Mahnoor Fatima' and image like '%photo-1607631568010-a87245c0daf8%';
-update public.menu_items set image='https://images.pexels.com/photos/6170675/pexels-photo-6170675.jpeg?auto=compress&cs=tinysrgb&w=900'
+update public.menu_items set image='https://images.pexels.com/photos/6170675/pexels-photo-6170675.jpeg?auto=compress&cs=tinysrgb&w=640'
   where name in ('Garlic Bread','Cheesy Garlic Bread') and image like '%photo-1573140247632-f8fd74997d5c%';
-update public.menu_items set image='https://images.pexels.com/photos/29839587/pexels-photo-29839587.jpeg?auto=compress&cs=tinysrgb&w=900'
+update public.menu_items set image='https://images.pexels.com/photos/29839587/pexels-photo-29839587.jpeg?auto=compress&cs=tinysrgb&w=640'
   where name='BBQ Chicken' and (image like '%photo-1574071318508-1cdbab80d002%' or image like '%photo-1604382354936-07c5d9983bd3%');
-update public.menu_items set image='https://images.pexels.com/photos/19102880/pexels-photo-19102880.jpeg?auto=compress&cs=tinysrgb&w=900'
+update public.menu_items set image='https://images.pexels.com/photos/19102880/pexels-photo-19102880.jpeg?auto=compress&cs=tinysrgb&w=640'
   where name='Classic Margherita' and image like '%photo-1604382354936-07c5d9983bd3%';
-update public.menu_items set image='https://images.pexels.com/photos/4042014/pexels-photo-4042014.jpeg?auto=compress&cs=tinysrgb&w=900'
+update public.menu_items set image='https://images.pexels.com/photos/4042014/pexels-photo-4042014.jpeg?auto=compress&cs=tinysrgb&w=640'
   where name='Shola Special' and image like '%photo-1548365328-8c6db3220e4c%';
-update public.menu_items set image='https://images.pexels.com/photos/5175578/pexels-photo-5175578.jpeg?auto=compress&cs=tinysrgb&w=900'
+update public.menu_items set image='https://images.pexels.com/photos/5175578/pexels-photo-5175578.jpeg?auto=compress&cs=tinysrgb&w=640'
   where name='Chicken Alfredo Pasta' and image like '%photo-1621996346565-e3dbc646d9a9%';
-update public.menu_items set image='https://images.unsplash.com/photo-1621996346565-e3dbc646d9a9?auto=format&fit=crop&w=900&q=80'
+update public.menu_items set image='https://images.unsplash.com/photo-1621996346565-e3dbc646d9a9?auto=format&fit=crop&w=640&q=70'
   where name='Tikka Masala Pasta' and image like '%photo-1563379926898-05f4575a45d8%';
+
+-- v11: profile name/phone/address live in auth user_metadata (no schema change needed);
+-- images are right-sized in the app (optimizeImage), DB URLs above reduced to w=640.
