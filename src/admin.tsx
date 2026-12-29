@@ -144,8 +144,16 @@ export function AdminLayout() {
   useEffect(() => { check() }, [])
   useEffect(() => {
     if (state !== 'ok' || !supabase) return
-    const load = () => supabase!.from('notifications').select('id', { count: 'exact', head: true }).eq('is_read', false).then(({ count }) => setUnread(count || 0))
-    load(); const t = setInterval(load, 20000); return () => clearInterval(t)
+    const load = async () => {
+      const removals = await fetchFinalPaidRemovalMap()
+      const { data } = await supabase!.from('notifications').select('id,order_number').eq('is_read', false).limit(1000)
+      const now = Date.now()
+      setUnread((data || []).filter((r: any) => !(removals[r.order_number] && removals[r.order_number] <= now)).length)
+    }
+    const clear = () => setUnread(0)
+    load(); const t = setInterval(load, 5000)
+    window.addEventListener('shola-notifications-read', clear)
+    return () => { clearInterval(t); window.removeEventListener('shola-notifications-read', clear) }
   }, [state])
 
   const verifyCode = async (fid: string, c: string) => {
@@ -232,16 +240,32 @@ export function AdminLayout() {
     </div></div>
 }
 
-type FullOrder = Order & { email?: string; order_type?: string; payment_status?: string; rider_name?: string; rider_phone?: string; subtotal?: number; discount?: number; delivery_charge?: number }
+type FullOrder = Order & { email?: string; order_type?: string; payment_status?: string; rider_name?: string; rider_phone?: string; subtotal?: number; discount?: number; delivery_charge?: number; updated_at?: string }
 async function fetchOrdersResult(limit = 300): Promise<{ orders: FullOrder[]; error: string }> {
   if (supabase) {
     const { data, error } = await supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(limit)
     if (error) return { orders: [], error: error.message }
-    if (data) return { orders: data.map((d: any) => ({ id: d.order_number, customer: d.customer_name || '', phone: d.phone || '', address: d.address || '', total: Number(d.total) || 0, status: d.status || 'Received', payment: d.payment_method || '', created_at: d.created_at || '', items: String(d.items || ''), email: d.email, order_type: d.order_type, payment_status: d.payment_status, rider_name: d.rider_name, rider_phone: d.rider_phone, subtotal: Number(d.subtotal) || 0, discount: Number(d.discount) || 0, delivery_charge: Number(d.delivery_charge) || 0 })), error: '' }
+    if (data) return { orders: data.map((d: any) => ({ id: d.order_number, customer: d.customer_name || '', phone: d.phone || '', address: d.address || '', total: Number(d.total) || 0, status: d.status || 'Received', payment: d.payment_method || '', created_at: d.created_at || '', items: String(d.items || ''), email: d.email, order_type: d.order_type, payment_status: d.payment_status, rider_name: d.rider_name, rider_phone: d.rider_phone, subtotal: Number(d.subtotal) || 0, discount: Number(d.discount) || 0, delivery_charge: Number(d.delivery_charge) || 0, updated_at: d.updated_at || '' })), error: '' }
   }
   return { orders: loadOrders(), error: '' }
 }
 async function fetchOrders(limit = 300): Promise<FullOrder[]> { return (await fetchOrdersResult(limit)).orders }
+// Final (Delivered/Picked Up) + Paid order ki admin notification 1 minute baad auto hat jati hai.
+// Timer orders.updated_at se banta hai — ye database mein save hota hai, is liye page reload
+// ya dusre device par bhi notification sahi waqt par hati hui milti hai. Customer ki
+// notification delete nahi hoti, sirf admin list/badge se hat ti hai.
+const FINAL_ORDER_STATUSES = ['Delivered', 'Picked Up']
+const isFinalPaid = (status?: string, paymentStatus?: string) => FINAL_ORDER_STATUSES.includes(status || '') && paymentStatus === 'Paid'
+const finalPaidRemoveAt = (o: { status?: string; payment_status?: string; updated_at?: string; created_at?: string }) =>
+  isFinalPaid(o.status, o.payment_status) ? Date.parse(o.updated_at || o.created_at || '') + 60000 : 0
+async function fetchFinalPaidRemovalMap(): Promise<Record<string, number>> {
+  if (!supabase) return {}
+  const { data } = await supabase.from('orders').select('order_number,status,payment_status,updated_at,created_at')
+    .in('status', FINAL_ORDER_STATUSES).eq('payment_status', 'Paid')
+  const map: Record<string, number> = {}
+  ;(data || []).forEach((o: any) => { const at = finalPaidRemoveAt(o); if (at) map[o.order_number] = at })
+  return map
+}
 // Karachi (Asia/Karachi) calendar day — device timezone jo bhi ho, "aaj" Pakistan ka din hai.
 const karachiDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
 const isToday = (iso: string) => Boolean(iso) && karachiDay(new Date(iso)) === karachiDay(new Date())
@@ -327,12 +351,17 @@ export function AdminOrders() {
   const load = () => fetchOrders().then(setOrders)
   useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t) }, [])
   const patch = async (o: FullOrder, fields: Record<string, any>, note: string) => {
-    if (supabase) { const { data, error } = await supabase.from('orders').update({ ...fields, updated_at: new Date().toISOString() }).eq('order_number', o.id).select('order_number,status')
+    // updated_at sirf status/payment badalne par — yahi final+paid timer ka start hai,
+    // rider save jaisi choti edit se timer dobara start nahi hota.
+    const stamp = ('status' in fields || 'payment_status' in fields) ? new Date().toISOString() : ''
+    if (supabase) { const { data, error } = await supabase.from('orders').update(stamp ? { ...fields, updated_at: stamp } : fields).eq('order_number', o.id).select('order_number,status')
       if (error) { setMsg('Update failed: ' + error.message); return }
       if (!data?.length) { setMsg('Update did not save — check team permissions / RLS for this account.'); return } }
-    setOrders(os => os.map(x => x.id === o.id ? { ...x, ...fields } : x)); setMsg(note)
+    setOrders(os => os.map(x => x.id === o.id ? { ...x, ...fields, ...(stamp ? { updated_at: stamp } : {}) } : x))
     audit(team?.email || '', 'Order update', `${o.id}: ${note}`)
-    if (fields.status) notify(o.phone, o.id, `Order ${o.id} — ${fields.status}`, fields.status === 'Out for Delivery' && (fields.rider_name || o.rider_name) ? `Rider: ${fields.rider_name || o.rider_name} ${fields.rider_phone || o.rider_phone || ''}` : 'Shola Pizza')
+    if (fields.status) await notify(o.phone, o.id, `Order ${o.id} — ${fields.status}`, fields.status === 'Out for Delivery' && (fields.rider_name || o.rider_name) ? `Rider: ${fields.rider_name || o.rider_name} ${fields.rider_phone || o.rider_phone || ''}` : 'Shola Pizza')
+    const finalPaid = isFinalPaid(fields.status ?? o.status, fields.payment_status ?? o.payment_status)
+    setMsg(note + (finalPaid ? ' · Order complete + Paid hai, is ki notification 1 minute mein auto hat jayegi.' : ''))
   }
   const list = orders.filter(o => (filter === 'All' || o.status === filter) && (o.id + o.customer + o.phone).toLowerCase().includes(q.toLowerCase()))
   return <Guard roles={['Owner', 'Manager', 'Order Staff']}><Head label="Orders" title="Live Orders" />
@@ -656,26 +685,42 @@ export function AdminActivity() {
 
 export function AdminNotifications() {
   const [rows, setRows] = useState<any[]>([]); const [msg, setMsg] = useState('')
-  const load = () => supabase?.from('notifications').select('*').order('created_at', { ascending: false }).limit(100).then(({ data }) => data && setRows(data))
-  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t) }, [])
-  const mark = async (id?: string) => {
+  const [removals, setRemovals] = useState<Record<string, number>>({})
+  const [now, setNow] = useState(Date.now())
+  // Page khulte hi saari notifications read ho jati hain — Mark Read button dabane ki zaroorat nahi.
+  // Page khula ho aur nayi notification aye to woh bhi khud read ho jati hai, badge bhi saaf.
+  const load = async () => {
     if (!supabase) return
-    const q = supabase.from('notifications').update({ is_read: true })
-    const { error } = id ? await q.eq('id', id) : await q.eq('is_read', false)
-    setMsg(error ? error.message : 'Marked as read ✓'); load()
+    const [{ data }, map] = await Promise.all([
+      supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(100),
+      fetchFinalPaidRemovalMap(),
+    ])
+    setRemovals(map)
+    if (!data) return
+    if (data.some((r: any) => !r.is_read)) {
+      const { error } = await supabase.from('notifications').update({ is_read: true }).eq('is_read', false)
+      if (error) { setRows(data); setMsg(error.message); return }
+      setRows(data.map((r: any) => ({ ...r, is_read: true })))
+      window.dispatchEvent(new Event('shola-notifications-read'))
+    } else setRows(data)
   }
+  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t) }, [])
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
+  // Delivered/Picked Up + Paid order ki notification 1 minute baad yahan se auto hat jati hai.
+  const visible = rows.filter(r => !(removals[r.order_number] && removals[r.order_number] <= now))
   return <Guard roles={['Owner', 'Manager', 'Order Staff']}><Head label="Notifications" title="Notifications" />{msg && <p className="ok">{msg}</p>}
-    {rows.some(r => !r.is_read) && <button className="btn small" onClick={() => mark()}>Mark All Read</button>}
+    <p className="note">Notifications khulte hi read ho jati hain. Jo order Delivered/Picked Up + Paid ho jaye, us ki notification 1 minute baad khud hat jati hai.</p>
     <form className="form feature" onSubmit={async e => { e.preventDefault(); const form = e.currentTarget; const f = new FormData(form)
       const { error } = await supabase!.from('notifications').insert({ phone: '', order_number: '', title: f.get('headline'), body: f.get('message') })
       setMsg(error ? error.message : 'Announcement saved ✓'); if (!error) { load(); form.reset() } }}>
       <h3>Announce an Offer</h3><input name="headline" required placeholder="Headline" /><input name="message" required placeholder="Message" />
       <button className="btn">SEND ANNOUNCEMENT</button></form>
-    {rows.map(r => <div className="feature" key={r.id}><div className="row between"><strong>{r.title}</strong><span>{r.is_read ? 'Read' : '● Unread'}</span></div>
+    {visible.map(r => { const removeAt = removals[r.order_number]; const left = removeAt ? Math.max(0, Math.ceil((removeAt - now) / 1000)) : 0
+      return <div className="feature" key={r.id}><div className="row between"><strong>{r.title}</strong><span>Read</span></div>
       <p>{r.body}{r.order_number ? ' · Order ' + r.order_number : ''}{r.phone ? ' · ' + r.phone : ''}</p>
       <p className="note">{fmtDate(r.created_at)}</p>
-      {!r.is_read && <button className="btn small ghost" onClick={() => mark(r.id)}>Mark Read</button>}</div>)}
-    {!rows.length && <p className="empty">No notifications yet. New order alerts will appear here.</p>}</Guard>
+      {removeAt ? <p className="note">⏳ Order complete + Paid hai — ye notification {left} second mein auto hat jayegi.</p> : null}</div> })}
+    {!visible.length && <p className="empty">No notifications yet. New order alerts will appear here.</p>}</Guard>
 }
 
 export function AdminMyActivity() {
