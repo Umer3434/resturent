@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { AREAS, displayName, imageSrcSet, optimizeImage, calcTotals, DEALS, statusSteps, validatePromo, GALLERY, SAMPLE_BLOG, SAMPLE_CHEFS, SAMPLE_MENU, SAMPLE_REVIEWS, fixChefImage, fixMenuImage, fmtDate, loadOrders, notify, rs, saveOrder, supabase, type CartLine, type ContentItem, type Deal, type MenuItem, type Notif, type Order, type Review, type Settings } from './lib'
+import { AREAS, displayName, profileName, imageSrcSet, optimizeImage, calcTotals, DEALS, statusSteps, validatePromo, GALLERY, SAMPLE_BLOG, SAMPLE_CHEFS, SAMPLE_MENU, SAMPLE_REVIEWS, fixChefImage, fixMenuImage, fmtDate, loadOrders, notify, rs, saveOrder, supabase, type CartLine, type ContentItem, type Deal, type MenuItem, type Notif, type Order, type Review, type Settings } from './lib'
 
 export type Ctx = { menu: MenuItem[]; cart: CartLine[]; add: (i: MenuItem, size: string, opts?: { unit: number; label: string; qty: number }) => void; openCart: () => void; userEmail: string; userName: string; profile: { name: string; phone: string; address: string; area: string }; setQty: (idx: number, q: number) => void; clear: () => void; deals: Deal[]; content: ContentItem[]; reviews: Review[]; settings: Settings | null }
 let ctx: Ctx
@@ -39,8 +39,11 @@ export function CustomerLayout() {
   useEffect(() => { document.title = 'Shola Pizza — Karachi'; const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) e.target.classList.add('in') }), { threshold: .08 })
     const scan = () => document.querySelectorAll('section,.card,.feature').forEach(el => { if (!el.classList.contains('reveal')) { el.classList.add('reveal'); io.observe(el) } })
     scan(); const mo = new MutationObserver(scan); mo.observe(document.body, { childList: true, subtree: true }); return () => { io.disconnect(); mo.disconnect() } }, [])
-  useEffect(() => { const apply = (user: any) => { setUserEmail(user?.email || ''); setUserName(user ? displayName(user) : '')
-      const m = user?.user_metadata || {}; setProfile({ name: (m.full_name || m.name || '').trim(), phone: m.phone || '', address: m.address || '', area: m.area || '' }) }
+  useEffect(() => { let refreshed = false
+    const apply = (user: any) => { setUserEmail(user?.email || ''); setUserName(user ? displayName(user) : '')
+      const m = user?.user_metadata || {}; setProfile({ name: profileName(user), phone: m.phone || '', address: m.address || '', area: m.area || '' })
+      // Session copy can miss the Google name; fetch the fresh user once.
+      if (user && !profileName(user) && !refreshed && supabase) { refreshed = true; supabase.auth.getUser().then(({ data }) => { if (data.user) apply(data.user) }) } }
     supabase?.auth.getSession().then(({ data }) => apply(data.session?.user))
     const { data: sub } = supabase?.auth.onAuthStateChange((_e, session) => apply(session?.user)) || { data: null }; return () => sub?.subscription.unsubscribe() }, [])
   const add = (item: MenuItem, size: string, opts?: { unit: number; label: string; qty: number }) => {
@@ -686,11 +689,11 @@ export function Account() {
   const m = user.user_metadata || {}
   return <main className="section narrow"><Label>My Profile</Label><h2>{displayName(user)}</h2><p>{user.email}</p>{msg && <p className="ok">{msg}</p>}
     <h3>Profile Details</h3>
-    <form className="form feature" key={m.full_name + m.phone + m.address} onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget)
-      const data = { full_name: String(f.get('full_name') || '').trim(), name: String(f.get('full_name') || '').trim(), phone: String(f.get('phone') || '').trim(), address: String(f.get('address') || '').trim(), area: String(f.get('area') || '').trim() }
+    <form className="form feature" key={profileName(user) + m.phone + m.address} onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget)
+      const data = { display_name: String(f.get('full_name') || '').trim(), full_name: String(f.get('full_name') || '').trim(), name: String(f.get('full_name') || '').trim(), phone: String(f.get('phone') || '').trim(), address: String(f.get('address') || '').trim(), area: String(f.get('area') || '').trim() }
       const { data: upd, error } = await supabase!.auth.updateUser({ data })
       if (error) setMsg(error.message); else { setUser(upd.user); setMsg('Profile saved ✓ Your name, phone and address will fill in at checkout.') } }}>
-      <label>Full name<input name="full_name" required placeholder="Your name" defaultValue={m.full_name || m.name || ''} /></label>
+      <label>Full name<input name="full_name" required placeholder="Your name" defaultValue={profileName(user)} /></label>
       <label>Phone<input name="phone" placeholder="Phone (03xx-xxxxxxx)" defaultValue={m.phone || ''} /></label>
       <label>Default delivery address<input name="address" placeholder="House, street, block" defaultValue={m.address || ''} /></label>
       <label>Area<input name="area" placeholder="Area (e.g. Gulshan-e-Iqbal)" defaultValue={m.area || ''} /></label>
@@ -717,7 +720,8 @@ export function Account() {
       <Link className="btn small ghost" to={`/customer/track?id=${o.id}`}>Track / Review</Link></div></div>)}
     {!orders.length && <p className="empty">No orders with this email yet. Use this email at checkout and your history will appear here.</p>}
     <h3>Favourite Items</h3>
-    <div className="row wrap">{menu.map(m => <button key={m.id} className={'tab' + (favs.includes(m.name) ? ' active' : '')} onClick={() => toggleFav(m.name)}>{favs.includes(m.name) ? '❤️ ' : '🤍 '}{m.name}</button>)}</div>
+    {favs.length ? <div className="row wrap">{favs.map(name => <button key={name} className="tab active" onClick={() => toggleFav(name)}>{'❤️ '}{name}</button>)}</div>
+      : <p className="empty">No favourite items yet.</p>}
     <h3>My Reviews</h3>
     {myReviews.map(r => <div className="feature" key={r.id}><p className="stars">{'★'.repeat(r.rating)}</p><p>{r.body}</p><p className="note">{r.status === 'Pending' ? '⏳ Pending shop approval' : r.status} · Order {r.order_number}</p>{r.reply && <p><b>Shop reply:</b> {r.reply}</p>}</div>)}
     {!myReviews.length && <p className="empty">No reviews yet.</p>}</main>

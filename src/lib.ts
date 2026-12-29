@@ -23,12 +23,32 @@ export function optimizeImage(url: string, width = 640): string {
 }
 export const imageSrcSet = (url: string, width: number) => url && /images\.(unsplash|pexels)\.com/.test(url)
   ? `${optimizeImage(url, width)} ${width}w, ${optimizeImage(url, Math.min(width * 2, 1280))} ${Math.min(width * 2, 1280)}w` : undefined
-// Google name first, then saved name, then email prefix — never the full email in the navbar.
+// Saved profile name / Google name — check every place Supabase puts it.
+// user_metadata can lose the Google name after a profile save, but
+// identities[].identity_data keeps the original Google name, so check both.
+export function profileName(user: any): string {
+  if (!user) return ''
+  const prefix = (user.email || '').split('@')[0].toLowerCase()
+  const pick = (o: any) => {
+    if (!o) return ''
+    const joined = [o.given_name, o.family_name].filter(Boolean).join(' ')
+    for (const v of [o.full_name, o.name, o.display_name, joined]) {
+      const t = typeof v === 'string' ? v.trim() : ''
+      // Ignore a value that is just the email prefix (not a real name).
+      if (t && t.toLowerCase() !== prefix) return t
+    }
+    return ''
+  }
+  const fromMeta = pick(user.user_metadata)
+  if (fromMeta) return fromMeta
+  for (const id of user.identities || []) {
+    const n = pick(id?.identity_data)
+    if (n) return n
+  }
+  return pick(user.app_metadata)
+}
 export function displayName(user: any): string {
-  const m = user?.user_metadata || {}
-  const name = (m.full_name || m.name || '').trim()
-  if (name) return name
-  return (user?.email || '').split('@')[0]
+  return profileName(user) || (user?.email || '').split('@')[0]
 }
 // Verified-correct photos (checked visually 2026-12-29): gender/name-matched chefs + name-matched menu items.
 // Only replaces the known wrong stock IDs below, so a photo the admin sets later is never overridden.
