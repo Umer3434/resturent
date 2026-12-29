@@ -64,8 +64,13 @@ export function profileName(user: any): string {
   }
   return pickName(user, user.app_metadata)
 }
+// 'umer.siddiqui5772@x.com' -> 'Umer Siddiqui' (digits/separators hata kar)
+export function cleanEmailName(email: string): string {
+  const parts = (email || '').split('@')[0].replace(/\d+/g, ' ').split(/[._\-\s]+/).filter(Boolean)
+  return parts.map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ') || 'Team'
+}
 export function displayName(user: any): string {
-  return profileName(user) || (user?.email || '').split('@')[0]
+  return profileName(user) || cleanEmailName(user?.email || '')
 }
 // Verified-correct photos (checked visually 2026-12-29): gender/name-matched chefs + name-matched menu items.
 // Only replaces the known wrong stock IDs below, so a photo the admin sets later is never overridden.

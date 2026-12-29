@@ -446,3 +446,7 @@ update public.menu_items set image='https://images.unsplash.com/photo-1621996346
 
 -- v11: profile name/phone/address live in auth user_metadata (no schema change needed);
 -- images are right-sized in the app (optimizeImage), DB URLs above reduced to w=640.
+
+-- v16: team member display name (admin header/greeting/team list mein naam, poori email nahi).
+-- Code name ke baghair bhi chalta hai (Google/profile naam ya email se saaf naam), ye column sirf behtar hai.
+alter table public.team_members add column if not exists name text;

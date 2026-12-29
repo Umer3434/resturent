@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { ORDER_STATUSES, optimizeImage, SAMPLE_MENU, audit, fmtDate, loadOrders, notify, rs, supabase, supabaseConfigured, type ContentItem, type Deal, type MenuItem, type Order, type Promo, type Review } from './lib'
+import { ORDER_STATUSES, cleanEmailName, optimizeImage, profileName, SAMPLE_MENU, audit, fmtDate, loadOrders, notify, rs, supabase, supabaseConfigured, type ContentItem, type Deal, type MenuItem, type Order, type Promo, type Review } from './lib'
 
-type Team = { user_id: string; email: string; role: string; active?: boolean }
+type Team = { user_id: string; email: string; role: string; active?: boolean; name?: string }
 let team: Team | null = null
 export const myRole = () => team?.role || ''
 const PAGES: [string, string, string[], string][] = [
@@ -29,7 +29,10 @@ function Guard({ roles, children }: { roles: string[]; children: ReactNode }) {
 }
 const Head = ({ label, title }: { label: string; title: string }) => <><p className="label">{label}</p><h2>{title}</h2></>
 
-const firstName = () => { const n = (team?.email || '').split('@')[0].split(/[._-]/)[0]; return n ? n.charAt(0).toUpperCase() + n.slice(1) : 'Team' }
+// Naam: team profile name -> Google/profile name -> email se saaf naam. Poori email kabhi header mein nahi.
+let authName = ''
+export const teamName = () => team?.name?.trim() || authName || cleanEmailName(team?.email || '')
+const firstName = () => teamName().split(' ')[0] || 'Team'
 let lastLogin = ''
 function AdminHeader({ right }: { right?: ReactNode }) {
   return <header className="a-header"><div className="a-headerin">
@@ -57,9 +60,11 @@ export function AdminLayout() {
     const { data: { session } } = await supabase.auth.getSession()
     if (!session) { setState('login'); return }
     lastLogin = (session.user as any).last_sign_in_at || ''
-    const { data: member } = await supabase.from('team_members').select('user_id,email,role,active').eq('user_id', session.user.id).eq('active', true).maybeSingle()
+    const { data: member } = await supabase.from('team_members').select('*').eq('user_id', session.user.id).eq('active', true).maybeSingle()
     if (!member) { setState('denied'); return }
     team = member as Team
+    authName = profileName(session.user)
+    if (!authName) { const { data: fresh } = await supabase.auth.getUser(); if (fresh.user) authName = profileName(fresh.user) }
     const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
     if (aal?.currentLevel === 'aal2') { setState('ok'); return }
     const { data: factors } = await supabase.auth.mfa.listFactors()
@@ -116,18 +121,18 @@ export function AdminLayout() {
       {err && <p className="err">{err}</p>}<button className="btn big a-full">Verify</button></form></AuthShell>
 
   return <div className="a-shell">
-    <AdminHeader right={<><span className="a-user">{firstName()} · {team?.role}</span>
+    <AdminHeader right={<><span className="a-user"><span className="a-avatar">{firstName().charAt(0)}</span>{teamName()} · {team?.role}</span>
       <Link className="btn ghost small" to="/customer">View Shop</Link>
       <button className="btn small" onClick={async () => { await supabase?.auth.signOut(); nav('/admin'); location.reload() }}>Log Out</button></>} />
     <main className="a-main">
       <div className="a-hello"><div>
         <p className="a-eyebrow">{(team?.role || '').toUpperCase()} · TWO-STEP ON</p>
         <h1 className="a-h1">Assalam-o-Alaikum, {firstName()}</h1>
-        <p className="a-sub">{team?.email}{lastLogin ? ' · Last login ' + fmtDate(lastLogin) : ''}</p>
+        <p className="a-sub">{teamName()} · {team?.role}{lastLogin ? ' · Last login ' + fmtDate(lastLogin) : ''}</p>
       </div><span className="a-protected">🛡 Protected: Password + Authenticator</span></div>
-      <nav className="a-tabs">{PAGES.filter(([, , roles]) => can(roles)).map(([t, p, , icon]) =>
+      <nav className="a-tabs" aria-label="Admin sections">{PAGES.filter(([, , roles]) => can(roles)).map(([t, p, , icon]) =>
         <NavLink key={p} to={p} end={p === '/admin'} className={({ isActive }) => 'a-tab' + (isActive ? ' active' : '')}>
-          <span>{icon}</span> {t}{t === 'Notifications' && unread > 0 ? <b className="a-count">{unread}</b> : null}</NavLink>)}</nav>
+          <span className="a-tabicon">{icon}</span><span className="a-tablabel">{t}</span>{t === 'Notifications' && unread > 0 ? <b className="a-count">{unread}</b> : null}</NavLink>)}</nav>
       <Outlet />
     </main></div>
 }
@@ -463,7 +468,7 @@ export function AdminTeam() {
   useEffect(() => { load() }, [])
   const patch = async (m: Team, fields: Partial<Team>) => {
     if (m.user_id === team?.user_id && (fields.active === false || (fields.role && fields.role !== 'Owner'))) { setMsg('The Owner cannot suspend or demote themselves.'); return }
-    const { error } = await supabase!.from('team_members').update(fields).eq('user_id', m.user_id); setMsg(error ? error.message : m.email + ' update ✓'); audit(team?.email || '', 'Team update', m.email + ' ' + JSON.stringify(fields)); load() }
+    const { error } = await supabase!.from('team_members').update(fields).eq('user_id', m.user_id); setMsg(error ? error.message : (m.name?.trim() || cleanEmailName(m.email)) + ' update ✓'); audit(team?.email || '', 'Team update', m.email + ' ' + JSON.stringify(fields)); load() }
   const remove = async (m: Team) => { if (m.role === 'Owner') { setMsg('The Owner cannot be removed.'); return } if (!confirm(m.email + ' — remove access?')) return
     const { error } = await supabase!.from('team_members').delete().eq('user_id', m.user_id); setMsg(error ? error.message : m.email + ' removed'); audit(team?.email || '', 'Team remove', m.email); load() }
   return <Guard roles={['Owner']}><Head label="Team & Roles" title="Team & Roles" />{msg && <p className="ok">{msg}</p>}
@@ -474,7 +479,8 @@ export function AdminTeam() {
 select id, email, 'Manager', true from auth.users where email = 'member@email.com'
 on conflict (user_id) do update set role = 'Manager', active = true;`}</pre>
       <p className="note">Use Manager / Order Staff / Content Editor as the role. On first login the member must scan the authenticator QR and set up two-step verification.</p></div>
-    {members.map(m => <div className="line" key={m.user_id}><span><b>{m.email}</b>{m.user_id === team?.user_id ? ' (you)' : ''}</span>
+    {members.map(m => <div className="line" key={m.user_id}><span><b>{m.name?.trim() || cleanEmailName(m.email)}</b>{m.user_id === team?.user_id ? ' (you)' : ''}<br /><small className="a-dim">{m.email}</small></span>
+      <input placeholder="Name" defaultValue={m.name || ''} style={{ maxWidth: 160 }} onBlur={e => { const v = e.target.value.trim(); if (v !== (m.name || '')) patch(m, { name: v }) }} />
       <select value={m.role} disabled={m.role === 'Owner'} onChange={e => patch(m, { role: e.target.value })}>{['Owner', 'Manager', 'Order Staff', 'Content Editor'].map(r => <option key={r}>{r}</option>)}</select>
       <label><input type="checkbox" checked={m.active !== false} disabled={m.role === 'Owner'} onChange={e => patch(m, { active: e.target.checked })} /> Active</label>
       {m.role !== 'Owner' && <button className="btn small ghost" onClick={() => remove(m)}>Remove</button>}</div>)}
@@ -524,7 +530,11 @@ export function AdminMyActivity() {
 }
 
 export function AdminSecurity() {
-  const [msg, setMsg] = useState(''); const [factors, setFactors] = useState<any[]>([])
+  const [msg, setMsg] = useState(''); const [factors, setFactors] = useState<any[]>([]); const [myName, setMyName] = useState(teamName())
+  const saveName = async (e: any) => { e.preventDefault(); const v = myName.trim(); if (!v) { setMsg('Name likhein.'); return }
+    const { error } = await supabase!.auth.updateUser({ data: { full_name: v, name: v, display_name: v } })
+    if (!error) { authName = v; if (team) team.name = v; supabase!.from('team_members').update({ name: v }).eq('user_id', team?.user_id || '').then(() => {}) }
+    setMsg(error ? error.message : 'Name saved ✓ Ab admin mein yehi naam dikhega.') }
   useEffect(() => { supabase?.auth.mfa.listFactors().then(({ data }) => setFactors(data?.totp || [])) }, [])
   const change = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget)
     const pw = String(f.get('password') || '')
@@ -533,8 +543,13 @@ export function AdminSecurity() {
     const { error } = await supabase!.auth.updateUser({ password: pw })
     setMsg(error ? error.message : 'Password changed ✓'); if (!error) { audit(team?.email || '', 'Password changed', ''); e.currentTarget.reset() } }
   return <Guard roles={['Owner', 'Manager', 'Order Staff', 'Content Editor']}><Head label="My Security" title="My Security" />{msg && <p className="ok">{msg}</p>}
-    <div className="feature"><h3>Account</h3><p>{team?.email} · {team?.role}{lastLogin ? ' · Last login ' + fmtDate(lastLogin) : ''}</p>
+    <div className="feature"><h3>Account</h3><p><b>{teamName()}</b> · {team?.role}{lastLogin ? ' · Last login ' + fmtDate(lastLogin) : ''}</p>
+      <p className="a-dim">{team?.email}</p>
       <p>🛡 Protected: Password + Authenticator</p></div>
+    <form className="form feature" onSubmit={saveName}><h3>My Name</h3>
+      <p className="note">Ye naam admin header aur greeting mein dikhta hai. Google se naam aya ho to wahi use hota hai, yahan se badal bhi sakte hain.</p>
+      <label>Full name<input value={myName} onChange={e => setMyName(e.target.value)} placeholder="Your name" /></label>
+      <button className="btn">Save Name</button></form>
     <div className="feature"><h3>Authenticator (Two-Step)</h3>
       {factors.length ? factors.map(f => <p key={f.id}>Authenticator app — {f.status === 'verified' ? 'Active ✓' : f.status}</p>) : <p>No authenticator enrolled yet. It is set up on first login.</p>}</div>
     <form className="form feature" onSubmit={change}><h3>Change Password</h3>

@@ -655,7 +655,7 @@ function PasswordlessAuth() {
       scopes: 'openid email profile', queryParams: { prompt: 'select_account' } } })
     if (error) { setBusy(''); setErr(authError(error.message, 'Google')) } }
   return <main className="section narrow x-authpage"><Label>Customer Login</Label><h2>Welcome <span>back</span></h2>
-    <p className="note">No password needed. Continue with Google, or enter your email and we will send you a one-time code.</p>
+    <p className="note">No password needed. Continue with Google — your name comes automatically from Google. Or enter your email and we will send you a one-time code.</p>
     {!supabase && <p className="note">Accounts need Supabase connected. Guest checkout still works.</p>}
     <div className="x-oauthrow">
       <button type="button" className="x-oauthbtn" disabled={!!busy} onClick={() => oauth('google')}><span className="x-googleg" aria-hidden="true">G</span>{busy === 'google' ? 'Opening Google...' : 'Continue with Google'}</button>
@@ -707,33 +707,20 @@ export function Account() {
   const toggleFav = async (name: string) => { if (!supabase) return
     if (favs.includes(name)) await supabase.from('favourites').delete().eq('user_id', user.id).eq('item_name', name)
     else await supabase.from('favourites').insert({ user_id: user.id, item_name: name }); load() }
-  const connectGoogle = async () => { if (!supabase) return; setErr(''); setMsg(''); setBusy(true)
-    // Existing email account mein Google identity jodo, taake naam Google se fetch ho.
-    const { error } = await supabase.auth.linkIdentity({ provider: 'google', options: {
-      redirectTo: location.origin + '/customer/profile?google=linked',
-      scopes: 'openid email profile', queryParams: { prompt: 'select_account' } } })
-    if (error) { setBusy(false); setErr(authError(error.message, 'Google')) } }
-  const refreshGoogleName = async () => { if (!supabase) return; setErr(''); setBusy(true)
-    const { data } = await supabase.auth.getUser(); let me: any = data.user
-    const gName = googleName(me)
-    if (me && gName && savedName(me) !== gName) {
-      const { data: upd } = await supabase.auth.updateUser({ data: { full_name: gName, name: gName, display_name: gName } })
-      if (upd.user) me = upd.user }
-    setBusy(false); if (me) setUser(me)
-    setMsg(gName ? `Naam Google se le liya: ${gName}` : 'Google account mein naam nahi mila. Google account mein naam set karke dobara try karein.') }
   const m = user.user_metadata || {}
   return <main className="section narrow"><Label>My Profile</Label><h2>{displayName(user)}</h2><p>{user.email}</p>{msg && <p className="ok">{msg}</p>}{err && <p className="err">{err}</p>}
     {hasGoogleIdentity(user)
-      ? <p className="note">Google connected ✓ — naam Google se liya jata hai.{!googleName(user) && <> <button type="button" className="btn small ghost" disabled={busy} onClick={refreshGoogleName}>{busy ? 'Google se le raha hai...' : 'Google se naam refresh karein'}</button></>}</p>
-      : <div className="feature"><p className="note">Naam Google se lene ke liye apna Google account connect karein. Naam type nahi karna parega.</p>
-        <button type="button" className="x-oauthbtn" disabled={busy} onClick={connectGoogle}><span className="x-googleg" aria-hidden="true">G</span>{busy ? 'Opening Google...' : 'Connect Google — naam Google se lein'}</button></div>}
+      ? <p className="note">Google connected ✓ — naam Google se khud aa gaya hai.</p>
+      : profileName(user)
+      ? <p className="note">Naam save hai: <b>{profileName(user)}</b></p>
+      : <p className="note">Naam Google se lene ke liye <b>Logout</b> karke <b>Continue with Google</b> se login karein — naam khud aa jayega, kuch type nahi karna parega.</p>}
     <h3>Profile Details</h3>
     <form className="form feature" key={profileName(user) + m.phone + m.address} onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget)
       const gName = profileName(user)
       const data = { ...(gName ? { display_name: gName, full_name: gName, name: gName } : {}), phone: String(f.get('phone') || '').trim(), address: String(f.get('address') || '').trim(), area: String(f.get('area') || '').trim() }
       const { data: upd, error } = await supabase!.auth.updateUser({ data })
       if (error) setMsg(error.message); else { setUser(upd.user); setMsg('Profile saved ✓ Phone and address will fill in at checkout.') } }}>
-      <label>Full name (Google se)<input name="full_name" readOnly aria-readonly="true" placeholder="Connect Google to fetch your name" value={profileName(user)} /></label>
+      <label>Full name (Google se)<input name="full_name" readOnly aria-readonly="true" placeholder="Logout karke Continue with Google se login karein" value={profileName(user)} /></label>
       <label>Phone<input name="phone" placeholder="Phone (03xx-xxxxxxx)" defaultValue={m.phone || ''} /></label>
       <label>Default delivery address<input name="address" placeholder="House, street, block" defaultValue={m.address || ''} /></label>
       <label>Area<input name="area" placeholder="Area (e.g. Gulshan-e-Iqbal)" defaultValue={m.area || ''} /></label>
