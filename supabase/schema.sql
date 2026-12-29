@@ -450,3 +450,51 @@ update public.menu_items set image='https://images.unsplash.com/photo-1621996346
 -- v16: team member display name (admin header/greeting/team list mein naam, poori email nahi).
 -- Code name ke baghair bhi chalta hai (Google/profile naam ya email se saaf naam), ye column sirf behtar hai.
 alter table public.team_members add column if not exists name text;
+
+-- ============ v17: team invites + dashboard ============
+-- Owner Team page se invite banata hai; member invite wali email se login kare to
+-- claim_team_invite() usay wahi role de deta hai. Phir member apna password khud
+-- set karta hai (must_set_password) aur authenticator QR lazmi setup hota hai.
+alter table public.team_members add column if not exists must_set_password boolean not null default false;
+create table if not exists public.team_invites (
+  id uuid primary key default gen_random_uuid(),
+  email text unique not null, name text default '',
+  role text not null check (role in ('Manager','Order Staff','Content Editor')),
+  status text not null default 'pending' check (status in ('pending','accepted','revoked')),
+  invited_by text default '', expires_at timestamptz default now() + interval '7 days',
+  created_at timestamptz default now(), accepted_at timestamptz
+);
+alter table public.team_invites enable row level security;
+drop policy if exists invites_owner on public.team_invites;
+create policy invites_owner on public.team_invites for all using (public.is_owner()) with check (public.is_owner());
+grant select, insert, update, delete on public.team_invites to authenticated;
+
+create or replace function public.claim_team_invite()
+returns boolean language plpgsql security definer set search_path = public as $$
+declare inv public.team_invites%rowtype; my_email text;
+begin
+  my_email := lower(coalesce(auth.jwt() ->> 'email',''));
+  if auth.uid() is null or my_email = '' then return false; end if;
+  -- Pehle se active member hai to kuch nahi karna (Owner bhi mehfooz).
+  if exists (select 1 from public.team_members where user_id = auth.uid() and active) then return false; end if;
+  select * into inv from public.team_invites
+   where lower(email) = my_email and status = 'pending' and expires_at > now()
+   order by created_at desc limit 1;
+  if not found then return false; end if;
+  insert into public.team_members (user_id, email, role, active, name, must_set_password)
+  values (auth.uid(), my_email, inv.role, true, nullif(trim(inv.name),''), true)
+  on conflict (user_id) do update
+    set role = excluded.role, active = true,
+        name = coalesce(excluded.name, public.team_members.name),
+        must_set_password = true;
+  update public.team_invites set status = 'accepted', accepted_at = now() where id = inv.id;
+  insert into public.audit_log (actor, action, detail) values (my_email, 'Team invite accepted', inv.role);
+  return true;
+end $$;
+grant execute on function public.claim_team_invite() to authenticated;
+
+create or replace function public.complete_team_password_setup()
+returns void language sql security definer set search_path = public as $$
+  update public.team_members set must_set_password = false where user_id = auth.uid();
+$$;
+grant execute on function public.complete_team_password_setup() to authenticated;

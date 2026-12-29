@@ -671,3 +671,33 @@ img{background:#262626}
   .a-tab{flex-direction:column;text-align:center;gap:.35rem;padding:.65rem .3rem;font-size:11.5px}
   .a-tab .a-count{margin:0}}
 @media(max-width:480px){.a-tabs{grid-template-columns:repeat(2,1fr)}}
+
+/* ===== admin navbar/sidebar: left sidebar desktop, top bar + menu phone ===== */
+.a-headerin{max-width:none}
+.a-layout{display:flex;align-items:stretch;max-width:100rem;margin:auto}
+.a-sidebar{width:252px;flex:none;border-right:1px solid #2c2c2c;background:#0e0e0e}
+.a-side{position:sticky;top:65px;display:flex;flex-direction:column;gap:.3rem;padding:1.1rem .8rem;max-height:calc(100dvh - 65px);overflow-y:auto}
+.a-sidehead{color:#9a9a9a;font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.3em;margin:.2rem .6rem .7rem}
+.a-sidelink{display:flex;align-items:center;gap:.65rem;padding:.62rem .7rem;border:1px solid transparent;border-radius:10px;
+  font-weight:800;text-transform:uppercase;font-size:13px;letter-spacing:.03em;color:#e8e8e8;transition:.2s}
+.a-sidelink:hover{border-color:#E8912D;color:#E8912D;background:rgba(232,145,45,.08);transform:translateX(3px)}
+.a-sidelink.active{background:linear-gradient(135deg,#C91428,#A80F1F);border-color:#C91428;color:#fff;box-shadow:0 8px 20px rgba(168,15,31,.4)}
+.a-sidelink .a-tabicon{width:32px;height:32px}
+.a-sidelink.active .a-tabicon{background:rgba(255,255,255,.18)}
+.a-sidelink .a-count{margin-left:auto}
+.a-sidefoot{display:flex;align-items:center;gap:.6rem;border-top:1px solid #2c2c2c;margin-top:1rem;padding:.9rem .6rem .2rem;font-size:.92rem}
+.a-main{flex:1;min-width:0;max-width:none;margin:0;padding:2rem 1.6rem 3.5rem}
+.a-burger{display:none}
+.a-scrim{display:none}
+.a-statlink{display:block;color:inherit;transition:.22s;cursor:pointer}
+.a-statlink:hover{border-color:#E8912D;transform:translateY(-3px)}
+.a-statlink small{color:#9a9a9a;font-weight:600}
+.a-linkbtn{background:none;border:0;color:#E8912D;font:inherit;font-weight:800;cursor:pointer;padding:0;text-decoration:underline}
+@media(max-width:900px){
+  .a-sidebar{display:none}
+  .a-burger{display:inline-flex}
+  .a-main{padding:1.4rem 1rem 3rem}
+  .a-scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.65);border:0;z-index:55;cursor:pointer}
+  .a-drawer{position:fixed;top:0;left:0;bottom:0;width:min(300px,86vw);background:#0e0e0e;border-right:1px solid #2c2c2c;z-index:56;overflow-y:auto;box-shadow:24px 0 60px rgba(0,0,0,.6)}
+  .a-drawer .a-side{position:static;max-height:none;padding-top:1.4rem}
+}

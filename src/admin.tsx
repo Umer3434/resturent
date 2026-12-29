@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { ORDER_STATUSES, cleanEmailName, optimizeImage, profileName, SAMPLE_MENU, audit, fmtDate, loadOrders, notify, rs, supabase, supabaseConfigured, type ContentItem, type Deal, type MenuItem, type Order, type Promo, type Review } from './lib'
 
-type Team = { user_id: string; email: string; role: string; active?: boolean; name?: string }
+type Team = { user_id: string; email: string; role: string; active?: boolean; name?: string; must_set_password?: boolean }
+type TeamInvite = { id: string; email: string; name?: string; role: string; status: string; expires_at?: string; created_at?: string }
 let team: Team | null = null
 export const myRole = () => team?.role || ''
 const PAGES: [string, string, string[], string][] = [
@@ -49,7 +50,8 @@ function AuthShell({ title, children }: { title: string; children: ReactNode }) 
 }
 
 export function AdminLayout() {
-  const [state, setState] = useState<'loading' | 'setup' | 'login' | 'mfa-enroll' | 'mfa-verify' | 'denied' | 'ok'>('loading')
+  const [state, setState] = useState<'loading' | 'setup' | 'login' | 'set-password' | 'mfa-enroll' | 'mfa-verify' | 'denied' | 'ok'>('loading')
+  const [menuOpen, setMenuOpen] = useState(false); const [newPw, setNewPw] = useState(''); const [newPw2, setNewPw2] = useState('')
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [code, setCode] = useState('')
   const [err, setErr] = useState(''); const [msg, setMsg] = useState(''); const [qr, setQr] = useState(''); const [factorId, setFactorId] = useState('')
   const [invite, setInvite] = useState(false); const [unread, setUnread] = useState(0)
@@ -60,9 +62,12 @@ export function AdminLayout() {
     const { data: { session } } = await supabase.auth.getSession()
     if (!session) { setState('login'); return }
     lastLogin = (session.user as any).last_sign_in_at || ''
+    // Invite accept: Owner ne jo email invite ki thi, usi email se login ho to role khud mil jata hai.
+    await supabase.rpc('claim_team_invite')
     const { data: member } = await supabase.from('team_members').select('*').eq('user_id', session.user.id).eq('active', true).maybeSingle()
     if (!member) { setState('denied'); return }
     team = member as Team
+    if (team.must_set_password) { setState('set-password'); return }
     authName = profileName(session.user)
     if (!authName) { const { data: fresh } = await supabase.auth.getUser(); if (fresh.user) authName = profileName(fresh.user) }
     const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
@@ -105,11 +110,27 @@ export function AdminLayout() {
       {err && <p className="err">{err}</p>}{msg && <p className="ok">{msg}</p>}
       <button className="btn big a-full">Log In Securely</button>
       <button type="button" className="btn ghost a-full" onClick={() => setInvite(!invite)}>Have an invite or reset code?</button>
-      {invite && <div className="a-invite"><p>Team invites are issued by the Owner. If the Owner created your account, sign in above with the email and password given to you privately, then set up your authenticator on first login.</p>
-        <button type="button" className="btn small" onClick={async () => { if (!email) { setErr('Enter your admin email first.'); return } const { error } = await supabase!.auth.resetPasswordForEmail(email); setMsg(error ? error.message : 'Password reset email sent. Check your inbox.') }}>Send Password Reset Email</button></div>}
+      {invite && <div className="a-invite"><p><b>Naye team member?</b> Owner ne pehle Team &amp; Roles page se aapki email par invite banana hai. Phir yahan wahi email likh kar neeche wala button dabayein — email par login link/code ayega. Us se login karte hi aapka role mil jayega, phir aap apna password khud set karenge aur authenticator QR scan karenge. Owner ko aapka password nahi pata hoga.</p>
+        <button type="button" className="btn small" onClick={async () => { if (!email.trim()) { setErr('Pehle apni invite wali email likhein.'); return } const { error } = await supabase!.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: location.origin + '/admin' } }); if (error) setErr(error.message); else setMsg('Invite login email bhej diya hai. Email khol kar link par click karein (isi phone/laptop par), phir password set karein.') }}>Invite Email Bhejein / Dobara Bhejein</button>{' '}
+        <button type="button" className="btn small ghost" onClick={async () => { if (!email.trim()) { setErr('Pehle apni admin email likhein.'); return } const { error } = await supabase!.auth.resetPasswordForEmail(email.trim(), { redirectTo: location.origin + '/admin' }); setMsg(error ? error.message : 'Password reset email bhej diya hai. Check your inbox.') }}>Password Bhool Gaye?</button></div>}
       <p className="note">Forgot your password? Use the invite / reset option above, or ask the Owner.</p></form></AuthShell>
+  if (state === 'set-password') return <AuthShell title="Apna Password Set Karein">
+    <p>Invite accept ho gaya hai — aapka role: <b>{team?.role}</b>. Ab apna password khud set karein (kam se kam 12 characters). Ye password sirf aapko pata hoga, Owner ko bhi nahi.</p>
+    <form className="form" onSubmit={async e => { e.preventDefault(); setErr('')
+      if (newPw.length < 12) { setErr('Password kam se kam 12 characters ka rakhein.'); return }
+      if (newPw !== newPw2) { setErr('Dono password ek jaise nahi hain.'); return }
+      const { error } = await supabase!.auth.updateUser({ password: newPw })
+      if (error) { setErr(error.message); return }
+      await supabase!.rpc('complete_team_password_setup')
+      if (team) team.must_set_password = false
+      audit(team?.email || '', 'Team password set', team?.role || '')
+      check() }}>
+      <label>Naya password<input type="password" required autoComplete="new-password" placeholder="12+ characters" value={newPw} onChange={e => setNewPw(e.target.value)} /></label>
+      <label>Password dobara likhein<input type="password" required autoComplete="new-password" placeholder="Wahi password dobara" value={newPw2} onChange={e => setNewPw2(e.target.value)} /></label>
+      {err && <p className="err">{err}</p>}<button className="btn big a-full">Password Set Karein</button>
+      <p className="note">Is ke baad authenticator app ka QR scan karna hoga — ye har team member ke liye lazmi hai.</p></form></AuthShell>
   if (state === 'mfa-enroll') return <AuthShell title="Set Up Authenticator">
-    {!qr ? <><p>Two-step verification is mandatory for every team member.</p><button className="btn big a-full" onClick={async () => { const { data, error } = await supabase!.auth.mfa.enroll({ factorType: 'totp' }); if (error) setErr(error.message); else { setQr(data.totp.qr_code); setFactorId(data.id) } }}>Start Setup</button></>
+    {!qr ? <><p>Two-step verification is mandatory for every team member.</p><button className="btn big a-full" onClick={async () => { const { data: old } = await supabase!.auth.mfa.listFactors(); for (const f of old?.all || []) if (f.status !== 'verified') await supabase!.auth.mfa.unenroll({ factorId: f.id }); const { data, error } = await supabase!.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Shola Pizza Admin' }); if (error) setErr(error.message); else { setQr(data.totp.qr_code); setFactorId(data.id) } }}>Start Setup</button></>
     : <><p>Scan this QR with Google Authenticator / Authy, then enter the 6-digit code:</p><img src={qr} alt="TOTP QR" className="qr" />
       <form className="form" onSubmit={async e => { e.preventDefault(); const m = await verifyCode(factorId, code.trim()); if (m) setErr(m); else check() }}>
       <label>Two-step code<input required inputMode="numeric" placeholder="6-digit code" value={code} onChange={e => setCode(e.target.value)} /></label>
@@ -120,32 +141,47 @@ export function AdminLayout() {
       <label>Two-step code<input required inputMode="numeric" placeholder="6-digit authenticator code" value={code} onChange={e => setCode(e.target.value)} /></label>
       {err && <p className="err">{err}</p>}<button className="btn big a-full">Verify</button></form></AuthShell>
 
+  const pages = PAGES.filter(([, , roles]) => can(roles))
+  const sideNav = <nav className="a-side" aria-label="Admin sections">
+    <p className="a-sidehead">Admin Menu</p>
+    {pages.map(([t, pth, , icon]) =>
+      <NavLink key={pth} to={pth} end={pth === '/admin'} onClick={() => setMenuOpen(false)} className={({ isActive }) => 'a-sidelink' + (isActive ? ' active' : '')}>
+        <span className="a-tabicon">{icon}</span><span>{t}</span>{t === 'Notifications' && unread > 0 ? <b className="a-count">{unread}</b> : null}</NavLink>)}
+    <div className="a-sidefoot"><span className="a-avatar">{firstName().charAt(0)}</span><span><b>{teamName()}</b><br /><small className="a-dim">{team?.role}</small></span></div>
+  </nav>
   return <div className="a-shell">
-    <AdminHeader right={<><span className="a-user"><span className="a-avatar">{firstName().charAt(0)}</span>{teamName()} · {team?.role}</span>
+    <AdminHeader right={<><button type="button" className="btn ghost small a-burger" aria-label="Admin menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>☰ Menu</button>
+      <span className="a-user"><span className="a-avatar">{firstName().charAt(0)}</span>{teamName()} · {team?.role}</span>
       <Link className="btn ghost small" to="/customer">View Shop</Link>
       <button className="btn small" onClick={async () => { await supabase?.auth.signOut(); nav('/admin'); location.reload() }}>Log Out</button></>} />
-    <main className="a-main">
-      <div className="a-hello"><div>
-        <p className="a-eyebrow">{(team?.role || '').toUpperCase()} · TWO-STEP ON</p>
-        <h1 className="a-h1">Assalam-o-Alaikum, {firstName()}</h1>
-        <p className="a-sub">{teamName()} · {team?.role}{lastLogin ? ' · Last login ' + fmtDate(lastLogin) : ''}</p>
-      </div><span className="a-protected">🛡 Protected: Password + Authenticator</span></div>
-      <nav className="a-tabs" aria-label="Admin sections">{PAGES.filter(([, , roles]) => can(roles)).map(([t, p, , icon]) =>
-        <NavLink key={p} to={p} end={p === '/admin'} className={({ isActive }) => 'a-tab' + (isActive ? ' active' : '')}>
-          <span className="a-tabicon">{icon}</span><span className="a-tablabel">{t}</span>{t === 'Notifications' && unread > 0 ? <b className="a-count">{unread}</b> : null}</NavLink>)}</nav>
-      <Outlet />
-    </main></div>
+    <div className="a-layout">
+      <aside className="a-sidebar">{sideNav}</aside>
+      {menuOpen && <><button type="button" className="a-scrim" aria-label="Close menu" onClick={() => setMenuOpen(false)} /><aside className="a-drawer">{sideNav}</aside></>}
+      <main className="a-main">
+        <div className="a-hello"><div>
+          <p className="a-eyebrow">{(team?.role || '').toUpperCase()} · TWO-STEP ON</p>
+          <h1 className="a-h1">Assalam-o-Alaikum, {firstName()}</h1>
+          <p className="a-sub">{teamName()} · {team?.role}{lastLogin ? ' · Last login ' + fmtDate(lastLogin) : ''}</p>
+        </div><span className="a-protected">🛡 Protected: Password + Authenticator</span></div>
+        <Outlet />
+      </main>
+    </div></div>
 }
 
 type FullOrder = Order & { email?: string; order_type?: string; payment_status?: string; rider_name?: string; rider_phone?: string; subtotal?: number; discount?: number; delivery_charge?: number }
-async function fetchOrders(limit = 300): Promise<FullOrder[]> {
+async function fetchOrdersResult(limit = 300): Promise<{ orders: FullOrder[]; error: string }> {
   if (supabase) {
-    const { data } = await supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(limit)
-    if (data) return data.map((d: any) => ({ id: d.order_number, customer: d.customer_name, phone: d.phone, address: d.address, total: d.total, status: d.status, payment: d.payment_method, created_at: d.created_at, items: d.items, email: d.email, order_type: d.order_type, payment_status: d.payment_status, rider_name: d.rider_name, rider_phone: d.rider_phone, subtotal: d.subtotal, discount: d.discount, delivery_charge: d.delivery_charge }))
+    const { data, error } = await supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(limit)
+    if (error) return { orders: [], error: error.message }
+    if (data) return { orders: data.map((d: any) => ({ id: d.order_number, customer: d.customer_name || '', phone: d.phone || '', address: d.address || '', total: Number(d.total) || 0, status: d.status || 'Received', payment: d.payment_method || '', created_at: d.created_at || '', items: String(d.items || ''), email: d.email, order_type: d.order_type, payment_status: d.payment_status, rider_name: d.rider_name, rider_phone: d.rider_phone, subtotal: Number(d.subtotal) || 0, discount: Number(d.discount) || 0, delivery_charge: Number(d.delivery_charge) || 0 })), error: '' }
   }
-  return loadOrders()
+  return { orders: loadOrders(), error: '' }
 }
-const isToday = (iso: string) => new Date(iso).toDateString() === new Date().toDateString()
+async function fetchOrders(limit = 300): Promise<FullOrder[]> { return (await fetchOrdersResult(limit)).orders }
+// Karachi (Asia/Karachi) calendar day — device timezone jo bhi ho, "aaj" Pakistan ka din hai.
+const karachiDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
+const isToday = (iso: string) => Boolean(iso) && karachiDay(new Date(iso)) === karachiDay(new Date())
+const karachiDayLabel = (d: Date) => d.toLocaleDateString('en-PK', { timeZone: 'Asia/Karachi', day: 'numeric', month: 'short' })
 const liveOrders = (os: FullOrder[]) => os.filter(o => o.status !== 'Cancelled')
 
 const ROLE_CAN: Record<string, string[]> = {
@@ -156,14 +192,20 @@ const ROLE_CAN: Record<string, string[]> = {
 }
 export function Dashboard() {
   const [orders, setOrders] = useState<FullOrder[]>([])
+  const [loadState, setLoadState] = useState<'loading' | 'ok' | 'error'>('loading')
+  const [loadError, setLoadError] = useState(''); const [updatedAt, setUpdatedAt] = useState('')
   const [extra, setExtra] = useState({ team: 0, active: 0, invites: 0, security: 0 })
   const [activity, setActivity] = useState<any[]>([])
-  useEffect(() => { const load = () => fetchOrders().then(setOrders); load(); const t = setInterval(load, 20000); return () => clearInterval(t) }, [])
+  const loadOrdersNow = () => fetchOrdersResult().then(({ orders: os, error }) => {
+    if (error) { setLoadState('error'); setLoadError(error); return }
+    setOrders(os); setLoadState('ok'); setLoadError(''); setUpdatedAt(new Date().toLocaleTimeString('en-PK', { timeZone: 'Asia/Karachi', hour: 'numeric', minute: '2-digit' })) })
+  useEffect(() => { loadOrdersNow(); const t = setInterval(loadOrdersNow, 20000); return () => clearInterval(t) }, [])
   useEffect(() => {
     if (!supabase) return
     supabase.from('audit_log').select('*').order('created_at', { ascending: false }).limit(5).then(({ data }) => data && setActivity(data))
     if (myRole() === 'Owner') {
       supabase.from('team_members').select('user_id,active').then(({ data }) => data && setExtra(x => ({ ...x, team: data.length, active: data.filter((m: any) => m.active !== false).length })))
+      supabase.from('team_invites').select('id', { count: 'exact', head: true }).eq('status', 'pending').gt('expires_at', new Date().toISOString()).then(({ count }) => setExtra(x => ({ ...x, invites: count || 0 })))
       const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString()
       supabase.from('audit_log').select('id', { count: 'exact', head: true }).gte('created_at', weekAgo).then(({ count }) => setExtra(x => ({ ...x, security: count || 0 })))
     }
@@ -176,7 +218,7 @@ export function Dashboard() {
     liveOrders(orders).forEach(o => o.items.split(',').forEach(part => { const m = part.trim().match(/^(\d+)×\s*(.+?)(?:\s*\(|$)/); if (m) counts.set(m[2], (counts.get(m[2]) || 0) + Number(m[1])) }))
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
   }, [orders])
-  const last14 = useMemo(() => Array.from({ length: 14 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (13 - i)); const sales = liveOrders(orders).filter(o => new Date(o.created_at).toDateString() === d.toDateString()).reduce((s, o) => s + o.total, 0); return { day: d.toLocaleDateString('en-PK', { day: 'numeric', month: 'short' }), sales } }), [orders])
+  const last14 = useMemo(() => Array.from({ length: 14 }, (_, i) => { const d = new Date(Date.now() - (13 - i) * 864e5); const key = karachiDay(d); const sales = liveOrders(orders).filter(o => o.created_at && karachiDay(new Date(o.created_at)) === key).reduce((s, o) => s + o.total, 0); return { day: karachiDayLabel(d), sales } }), [orders])
   const max = Math.max(1, ...last14.map(d => d.sales))
   const stats: [string, string][] = [
     [String(today.length), "Today's Orders"],
@@ -184,14 +226,20 @@ export function Dashboard() {
     [String(newOrders.length), 'Pending (New)'],
     [String(preparing.length), 'Preparing / On The Way'],
   ]
+  const statLinks = ['/admin/orders', '/admin/reports', '/admin/orders', '/admin/orders']
   return <Guard roles={['Owner', 'Manager']}><Head label="Dashboard" title="Dashboard" />
-    {newOrders.length > 0 && <div className="a-amber">⚠ {newOrders.length} new order{newOrders.length > 1 ? 's' : ''} waiting — open the Orders tab to confirm.</div>}
-    <div className="a-stats">{stats.map(([v, l]) => <div className="feature a-stat" key={l}><h3>{v}</h3><p>{l}</p></div>)}</div>
+    {loadState === 'loading' && <p className="note">Orders load ho rahe hain…</p>}
+    {loadState === 'error' && <div className="a-amber">⚠ Orders load nahi ho sakay, is liye numbers zero dikh sakte hain. Wajah: {loadError}<br />
+      <button className="btn small" onClick={loadOrdersNow}>Dobara Try Karein</button></div>}
+    {loadState === 'ok' && <p className="note">Pakistan time (Asia/Karachi) ke hisaab se aaj ke orders · Kul orders: {orders.length}{updatedAt ? ' · Updated ' + updatedAt : ''} · <button type="button" className="a-linkbtn" onClick={loadOrdersNow}>Refresh</button></p>}
+    {loadState === 'ok' && today.length === 0 && orders.length > 0 && <p className="note">Aaj abhi tak koi order nahi aya. Sab se recent order: <b>{orders[0].id}</b> · {fmtDate(orders[0].created_at)} · {rs(orders[0].total)} ({orders[0].status})</p>}
+    {newOrders.length > 0 && <div className="a-amber">⚠ {newOrders.length} new order{newOrders.length > 1 ? 's' : ''} waiting — <Link to="/admin/orders">Orders kholein</Link> confirm karne ke liye.</div>}
+    <div className="a-stats">{stats.map(([v, l], i) => <Link className="feature a-stat a-statlink" key={l} to={statLinks[i]}><h3>{loadState === 'loading' ? '…' : v}</h3><p>{l} →</p></Link>)}</div>
     {myRole() === 'Owner' && <div className="a-stats">
-      <div className="feature a-stat"><h3>{extra.team}</h3><p>Team Members</p></div>
-      <div className="feature a-stat"><h3>{extra.active}</h3><p>Active Accounts</p></div>
-      <div className="feature a-stat"><h3>{extra.invites}</h3><p>Pending Invites</p></div>
-      <div className="feature a-stat"><h3>{extra.security}</h3><p>Security Events (7 Days)</p></div></div>}
+      <Link className="feature a-stat a-statlink" to="/admin/team"><h3>{extra.team}</h3><p>Team Members →<br /><small>Click karein — kon kon hai, sab dikhega</small></p></Link>
+      <Link className="feature a-stat a-statlink" to="/admin/team"><h3>{extra.active}</h3><p>Active Accounts →</p></Link>
+      <Link className="feature a-stat a-statlink" to="/admin/team"><h3>{extra.invites}</h3><p>Pending Invites →</p></Link>
+      <Link className="feature a-stat a-statlink" to="/admin/activity"><h3>{extra.security}</h3><p>Security Events (7 Days) →</p></Link></div>}
     <h3>Sales - Last 14 Days</h3>
     <div className="chart a-chart">{last14.map(d => <div className="barwrap" key={d.day}><div className="bar a-bar" style={{ height: `${Math.max(4, (d.sales / max) * 140)}px` }} title={rs(d.sales)} /><span>{d.day}</span><small>{d.sales ? rs(d.sales) : ''}</small></div>)}</div>
     <div className="a-two">
@@ -316,7 +364,7 @@ export function AdminReports() {
   useEffect(() => { fetchOrders(1000).then(setOrders) }, [])
   const list = useMemo(() => {
     const now = new Date(); let start = new Date(0)
-    if (range === 'daily') { start = new Date(now); start.setHours(0, 0, 0, 0) }
+    if (range === 'daily') { const [y, m, d] = karachiDay(now).split('-').map(Number); start = new Date(Date.UTC(y, m - 1, d) - 5 * 3600e3) }
     if (range === 'weekly') { start = new Date(now); start.setDate(now.getDate() - 7) }
     if (range === 'monthly') { start = new Date(now); start.setDate(now.getDate() - 30) }
     return orders.filter(o => { const d = new Date(o.created_at)
@@ -325,7 +373,7 @@ export function AdminReports() {
       return pay === 'All' || o.payment === pay })
   }, [orders, range, from, to, pay])
   const sales = liveOrders(list).reduce((s, o) => s + o.total, 0)
-  const byDay = useMemo(() => { const m = new Map<string, number>(); liveOrders(list).forEach(o => { const k = new Date(o.created_at).toLocaleDateString('en-PK'); m.set(k, (m.get(k) || 0) + o.total) }); return [...m.entries()] }, [list])
+  const byDay = useMemo(() => { const m = new Map<string, number>(); liveOrders(list).forEach(o => { const k = karachiDay(new Date(o.created_at)); m.set(k, (m.get(k) || 0) + o.total) }); return [...m.entries()] }, [list])
   const max = Math.max(1, ...byDay.map(([, v]) => v))
   const csv = () => {
     const rows = [['Order', 'Date', 'Customer', 'Phone', 'Items', 'Payment', 'Payment Status', 'Status', 'Total'], ...list.map(o => [o.id, o.created_at, o.customer, o.phone, o.items, o.payment, o.payment_status || 'Pending', o.status, String(o.total)])]
@@ -463,8 +511,20 @@ export function AdminSettings() {
 }
 
 export function AdminTeam() {
-  const [members, setMembers] = useState<Team[]>([]); const [msg, setMsg] = useState('')
-  const load = () => supabase?.from('team_members').select('*').order('created_at').then(({ data }) => data && setMembers(data as Team[]))
+  const [members, setMembers] = useState<Team[]>([]); const [invites, setInvites] = useState<TeamInvite[]>([]); const [msg, setMsg] = useState('')
+  const load = () => { supabase?.from('team_members').select('*').order('created_at').then(({ data }) => data && setMembers(data as Team[]))
+    supabase?.from('team_invites').select('*').order('created_at', { ascending: false }).then(({ data }) => data && setInvites(data as TeamInvite[])) }
+  const inviteMember = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget)
+    const email = String(f.get('email') || '').trim().toLowerCase(); const role = String(f.get('role') || 'Manager'); const name = String(f.get('name') || '').trim()
+    if (!email) return
+    if (members.some(m => m.email.toLowerCase() === email)) { setMsg('Ye email pehle se team member hai.'); return }
+    const { error } = await supabase!.from('team_invites').upsert({ email, name, role, status: 'pending', invited_by: team?.email || '', expires_at: new Date(Date.now() + 7 * 864e5).toISOString() }, { onConflict: 'email' })
+    if (error) { setMsg('Invite save nahi hua: ' + error.message + ' (schema.sql ka naya hissa run karna parega)'); return }
+    audit(team?.email || '', 'Team invite', email + ' · ' + role); load(); e.currentTarget.reset()
+    setMsg(`Invite ban gaya ✓ Ab ${name || email} ko batayein: website par /admin kholein, "Have an invite or reset code?" dabayein, apni yahi email likh kar invite email mangwayein. Email ke link se login karte hi unka ${role} role mil jayega, phir woh apna password khud set karenge aur authenticator QR scan karenge.`) }
+  const revokeInvite = async (inv: TeamInvite) => { if (!confirm(inv.email + ' ka invite cancel karein?')) return
+    const { error } = await supabase!.from('team_invites').update({ status: 'revoked' }).eq('id', inv.id)
+    setMsg(error ? error.message : inv.email + ' ka invite cancel ho gaya'); load() }
   useEffect(() => { load() }, [])
   const patch = async (m: Team, fields: Partial<Team>) => {
     if (m.user_id === team?.user_id && (fields.active === false || (fields.role && fields.role !== 'Owner'))) { setMsg('The Owner cannot suspend or demote themselves.'); return }
@@ -472,13 +532,25 @@ export function AdminTeam() {
   const remove = async (m: Team) => { if (m.role === 'Owner') { setMsg('The Owner cannot be removed.'); return } if (!confirm(m.email + ' — remove access?')) return
     const { error } = await supabase!.from('team_members').delete().eq('user_id', m.user_id); setMsg(error ? error.message : m.email + ' removed'); audit(team?.email || '', 'Team remove', m.email); load() }
   return <Guard roles={['Owner']}><Head label="Team & Roles" title="Team & Roles" />{msg && <p className="ok">{msg}</p>}
-    <div className="feature"><h3>Invite a New Member</h3><ol>
-      <li>Supabase Dashboard → <b>Authentication → Users → Add user</b>: member email + strong password (12+ characters), <b>Auto Confirm ON</b>. Give the password to the member privately, never in a group chat.</li>
-      <li>Then run this query in the Supabase <b>SQL Editor</b> with the member email and role:</li></ol>
-      <pre className="codeblock">{`insert into public.team_members (user_id, email, role, active)
-select id, email, 'Manager', true from auth.users where email = 'member@email.com'
-on conflict (user_id) do update set role = 'Manager', active = true;`}</pre>
-      <p className="note">Use Manager / Order Staff / Content Editor as the role. On first login the member must scan the authenticator QR and set up two-step verification.</p></div>
+    <form className="form feature" onSubmit={inviteMember}><h3>Naya Team Member Invite Karein</h3>
+      <p className="note">SQL ya Supabase dashboard ki zaroorat nahi. Yahan member ka naam, email aur role likhein — invite 7 din valid rahega.</p>
+      <div className="row wrap"><input name="name" placeholder="Member ka naam" style={{ flex: 1 }} />
+        <input name="email" type="email" required placeholder="Member ki email" style={{ flex: 2 }} />
+        <select name="role" defaultValue="Manager">{['Manager', 'Order Staff', 'Content Editor'].map(r => <option key={r}>{r}</option>)}</select>
+        <button className="btn">Invite Banayein</button></div>
+      <ol className="a-rolelist">
+        <li>Owner yahan invite banata hai (naam + email + role).</li>
+        <li>Member <b>/admin</b> kholta hai → <b>Have an invite or reset code?</b> → apni invite wali email likh kar invite email mangwata hai.</li>
+        <li>Email ke link se login karte hi uska role mil jata hai (Manager / Order Staff / Content Editor — jo Owner ne diya).</li>
+        <li>Phir member <b>apna password khud set</b> karta hai (12+ characters) — Owner ko password nahi pata hota.</li>
+        <li>Aakhir mein <b>authenticator QR scan</b> lazmi hai, bilkul Owner ki tarah. Us ke baghair panel nahi khulta.</li>
+      </ol></form>
+    {invites.filter(i => i.status === 'pending').length > 0 && <><h3>Pending Invites</h3>
+      {invites.filter(i => i.status === 'pending').map(inv => <div className="line" key={inv.id}>
+        <span><b>{inv.name?.trim() || cleanEmailName(inv.email)}</b><br /><small className="a-dim">{inv.email}</small></span>
+        <span>{inv.role}</span><span className="a-dim">{inv.expires_at ? 'Valid till ' + fmtDate(inv.expires_at) : ''}</span>
+        <button className="btn small ghost" onClick={() => revokeInvite(inv)}>Cancel Invite</button></div>)}</>}
+    <h3>Team Members ({members.length})</h3>
     {members.map(m => <div className="line" key={m.user_id}><span><b>{m.name?.trim() || cleanEmailName(m.email)}</b>{m.user_id === team?.user_id ? ' (you)' : ''}<br /><small className="a-dim">{m.email}</small></span>
       <input placeholder="Name" defaultValue={m.name || ''} style={{ maxWidth: 160 }} onBlur={e => { const v = e.target.value.trim(); if (v !== (m.name || '')) patch(m, { name: v }) }} />
       <select value={m.role} disabled={m.role === 'Owner'} onChange={e => patch(m, { role: e.target.value })}>{['Owner', 'Manager', 'Order Staff', 'Content Editor'].map(r => <option key={r}>{r}</option>)}</select>
