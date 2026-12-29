@@ -19,7 +19,7 @@ Ye update sirf design/UI ka hai. **SQL dobara chalane ki zaroorat nahi.**
 ### Step 2 — Supabase (database + admin login)
 1. https://supabase.com → organization banao (Personal, Free) → **New project** → naam `shola-pizza`, strong database password → **Create**
 2. **SQL Editor → New query** → `supabase/schema.sql` poora paste → **Run**
-3. **Authentication → Users → Add user** → apni email + strong password (12+ characters), **Auto Confirm ON**
+3. Owner pehle se bana hua hai to seedha website ke `/admin` par login karein. Naye team member ke liye Owner website ke Team & Roles page se invite link bana kar bhejega; member usi link se apna password aur authenticator set karega.
 4. SQL Editor mein ye query apni email se run karo (Owner banne ke liye):
    ```sql
    insert into public.team_members (user_id, email, role, active)

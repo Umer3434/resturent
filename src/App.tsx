@@ -1,7 +1,7 @@
 import { Component, useEffect, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Account, Blog, Cart, Checkout, Chefs, ForgotPassword, Login, Signup, Contact, CustomerLayout, Deals, Gallery, Home, Menu, Notifications, ReviewsPage, Track } from './customer'
-import { AdminActivity, AdminContent, AdminMyActivity, AdminNotifications, AdminSecurity, AdminCustomers, AdminDeals, AdminLayout, AdminMenu, AdminOrders, AdminReports, AdminReviews, AdminSettings, AdminTeam, Dashboard } from './admin'
+import { AdminActivity, AdminContent, AdminMyActivity, AdminNotifications, AdminSecurity, AdminCustomers, AdminDeals, AdminInviteAccept, AdminLayout, AdminMenu, AdminOrders, AdminReports, AdminReviews, AdminSettings, AdminTeam, Dashboard } from './admin'
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
@@ -45,6 +45,7 @@ export default function App() {
       <Route path="account" element={<Account />} />
       <Route path="profile" element={<Account />} />
     </Route>
+    <Route path="/admin/invite" element={<AdminInviteAccept />} />
     <Route path="/admin" element={<AdminLayout />}>
       <Route index element={<Dashboard />} />
       <Route path="orders" element={<AdminOrders />} />

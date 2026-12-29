@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useNavigate, useSearchParams } from 'react-router-dom'
 import { ORDER_STATUSES, cleanEmailName, optimizeImage, profileName, SAMPLE_MENU, audit, fmtDate, loadOrders, notify, rs, supabase, supabaseConfigured, type ContentItem, type Deal, type MenuItem, type Order, type Promo, type Review } from './lib'
 
 type Team = { user_id: string; email: string; role: string; active?: boolean; name?: string; must_set_password?: boolean }
@@ -49,6 +49,73 @@ function AuthShell({ title, children }: { title: string; children: ReactNode }) 
   </main></div>
 }
 
+
+export function AdminInviteAccept() {
+  const [params] = useSearchParams(); const token = params.get('token') || ''
+  const [info, setInfo] = useState<{ invite_name?: string; invite_email: string; invite_role: string; invite_expires_at?: string } | null>(null)
+  const [state, setState] = useState<'loading'|'ready'|'invalid'|'done'>('loading')
+  const [mode, setMode] = useState<'create'|'login'>('create')
+  const [password, setPassword] = useState(''); const [password2, setPassword2] = useState('')
+  const [err, setErr] = useState(''); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
+  useEffect(() => { (async () => {
+    if (!supabase || !token) { setState('invalid'); return }
+    const { data, error } = await supabase.rpc('get_team_invite', { p_token: token })
+    const row = Array.isArray(data) ? data[0] : data
+    if (error || !row) { setState('invalid'); return }
+    setInfo(row); setState('ready')
+    const { data: { session } } = await supabase.auth.getSession()
+    if (session?.user?.email?.toLowerCase() === String(row.invite_email).toLowerCase()) {
+      const { data: role, error: claimError } = await supabase.rpc('claim_team_invite_token', { p_token: token })
+      if (!claimError) { setState('done'); setMsg(`Invite accept ho gaya ✓ Role: ${role}. Ab authenticator setup ke liye admin panel khul raha hai...`); setTimeout(() => { location.href = '/admin' }, 900) }
+    }
+  })() }, [token])
+  const claim = async () => {
+    const { data, error } = await supabase!.rpc('claim_team_invite_token', { p_token: token })
+    if (error) throw new Error(error.message)
+    setState('done'); setMsg(`Invite accept ho gaya ✓ Role: ${data}. Ab authenticator setup ke liye admin panel khul raha hai...`)
+    setTimeout(() => { location.href = '/admin' }, 900)
+  }
+  const submit = async (e: any) => { e.preventDefault(); if (!info || !supabase) return
+    setErr(''); setMsg(''); setBusy(true)
+    try {
+      if (mode === 'create') {
+        if (password.length < 12) throw new Error('Password kam se kam 12 characters ka rakhein.')
+        if (password !== password2) throw new Error('Dono password ek jaise nahi hain.')
+        const { data, error } = await supabase.auth.signUp({ email: info.invite_email, password,
+          options: { emailRedirectTo: location.href, data: { full_name: info.invite_name || '' } } })
+        if (error) throw new Error(error.message)
+        if (!data.session) {
+          // Email confirmation on ho to account ban gaya hai; confirm karke yehi link dobara kholna hai.
+          setMsg('Account ban gaya hai. Apni email confirm karein, phir yehi invite link dobara khol kar "Pehle se account hai" se login karein.')
+          return
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email: info.invite_email, password })
+        if (error) throw new Error('Email ya password galat hai. Agar account nahi bana to pehle wala option chunein.')
+      }
+      await claim()
+    } catch (ex: any) { setErr(ex?.message || 'Invite accept nahi hua.') } finally { setBusy(false) }
+  }
+  if (state === 'loading') return <AuthShell title="Team Invite"><p>Invite link check ho raha hai...</p></AuthShell>
+  if (state === 'invalid') return <AuthShell title="Team Invite"><p className="err">Ye invite link galat hai, expire ho gaya hai, ya pehle use ho chuka hai. Owner se naya invite link mangwayein.</p><Link className="btn big a-full" to="/admin">Admin Login</Link></AuthShell>
+  return <AuthShell title="Team Invite Accept Karein">
+    <p>Assalam-o-Alaikum{info?.invite_name ? ', ' + info.invite_name : ''}. Aapko Shola Pizza team mein <b>{info?.invite_role}</b> role ka invite mila hai.</p>
+    <p className="note">Email: <b>{info?.invite_email}</b>{info?.invite_expires_at ? ' · Valid till ' + fmtDate(info.invite_expires_at) : ''}</p>
+    {state === 'done' ? <p className="ok">{msg}</p> : <form className="form" onSubmit={submit}>
+      <div className="row wrap">
+        <button type="button" className={'btn small' + (mode === 'create' ? '' : ' ghost')} onClick={() => setMode('create')}>Naya account + password set karein</button>
+        <button type="button" className={'btn small' + (mode === 'login' ? '' : ' ghost')} onClick={() => setMode('login')}>Pehle se account hai</button>
+      </div>
+      <label>Email<input type="email" value={info?.invite_email || ''} readOnly /></label>
+      <label>{mode === 'create' ? 'Apna password set karein' : 'Apna password'}<input type="password" required autoComplete={mode === 'create' ? 'new-password' : 'current-password'} placeholder="12+ characters" value={password} onChange={e => setPassword(e.target.value)} /></label>
+      {mode === 'create' && <label>Password dobara likhein<input type="password" required autoComplete="new-password" placeholder="Wahi password dobara" value={password2} onChange={e => setPassword2(e.target.value)} /></label>}
+      {err && <p className="err">{err}</p>}{msg && <p className="ok">{msg}</p>}
+      <button className="btn big a-full" disabled={busy}>{busy ? 'Wait...' : 'Invite Accept Karein'}</button>
+      <p className="note">Is ke baad authenticator app ka QR scan lazmi hoga. Password sirf aapko pata hoga, Owner ko bhi nahi.</p>
+    </form>}
+  </AuthShell>
+}
+
 export function AdminLayout() {
   const [state, setState] = useState<'loading' | 'setup' | 'login' | 'set-password' | 'mfa-enroll' | 'mfa-verify' | 'denied' | 'ok'>('loading')
   const [menuOpen, setMenuOpen] = useState(false); const [newPw, setNewPw] = useState(''); const [newPw2, setNewPw2] = useState('')
@@ -62,8 +129,6 @@ export function AdminLayout() {
     const { data: { session } } = await supabase.auth.getSession()
     if (!session) { setState('login'); return }
     lastLogin = (session.user as any).last_sign_in_at || ''
-    // Invite accept: Owner ne jo email invite ki thi, usi email se login ho to role khud mil jata hai.
-    await supabase.rpc('claim_team_invite')
     const { data: member } = await supabase.from('team_members').select('*').eq('user_id', session.user.id).eq('active', true).maybeSingle()
     if (!member) { setState('denied'); return }
     team = member as Team
@@ -109,9 +174,8 @@ export function AdminLayout() {
       <label>Two-step code<input inputMode="numeric" placeholder="6-digit authenticator code" value={code} onChange={e => setCode(e.target.value)} /></label>
       {err && <p className="err">{err}</p>}{msg && <p className="ok">{msg}</p>}
       <button className="btn big a-full">Log In Securely</button>
-      <button type="button" className="btn ghost a-full" onClick={() => setInvite(!invite)}>Have an invite or reset code?</button>
-      {invite && <div className="a-invite"><p><b>Naye team member?</b> Owner ne pehle Team &amp; Roles page se aapki email par invite banana hai. Phir yahan wahi email likh kar neeche wala button dabayein — email par login link/code ayega. Us se login karte hi aapka role mil jayega, phir aap apna password khud set karenge aur authenticator QR scan karenge. Owner ko aapka password nahi pata hoga.</p>
-        <button type="button" className="btn small" onClick={async () => { if (!email.trim()) { setErr('Pehle apni invite wali email likhein.'); return } const { error } = await supabase!.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: location.origin + '/admin' } }); if (error) setErr(error.message); else setMsg('Invite login email bhej diya hai. Email khol kar link par click karein (isi phone/laptop par), phir password set karein.') }}>Invite Email Bhejein / Dobara Bhejein</button>{' '}
+      <button type="button" className="btn ghost a-full" onClick={() => setInvite(!invite)}>Invite link / password reset?</button>
+      {invite && <div className="a-invite"><p><b>Naye team member?</b> Owner aapko website se bana hua <b>invite link</b> bhejega. Wahi link kholein — wahan apna password khud set karenge, phir authenticator QR scan hoga. Owner ko aapka password nahi pata hoga.</p>
         <button type="button" className="btn small ghost" onClick={async () => { if (!email.trim()) { setErr('Pehle apni admin email likhein.'); return } const { error } = await supabase!.auth.resetPasswordForEmail(email.trim(), { redirectTo: location.origin + '/admin' }); setMsg(error ? error.message : 'Password reset email bhej diya hai. Check your inbox.') }}>Password Bhool Gaye?</button></div>}
       <p className="note">Forgot your password? Use the invite / reset option above, or ask the Owner.</p></form></AuthShell>
   if (state === 'set-password') return <AuthShell title="Apna Password Set Karein">
@@ -511,17 +575,33 @@ export function AdminSettings() {
 }
 
 export function AdminTeam() {
-  const [members, setMembers] = useState<Team[]>([]); const [invites, setInvites] = useState<TeamInvite[]>([]); const [msg, setMsg] = useState('')
+  const [members, setMembers] = useState<Team[]>([]); const [invites, setInvites] = useState<TeamInvite[]>([]); const [msg, setMsg] = useState(''); const [inviteLink, setInviteLink] = useState(''); const [inviteFor, setInviteFor] = useState('')
   const load = () => { supabase?.from('team_members').select('*').order('created_at').then(({ data }) => data && setMembers(data as Team[]))
     supabase?.from('team_invites').select('*').order('created_at', { ascending: false }).then(({ data }) => data && setInvites(data as TeamInvite[])) }
+  const makeInviteLink = async (name: string, email: string, role: string) => {
+    const { data, error } = await supabase!.rpc('create_team_invite', { p_name: name, p_email: email, p_role: role })
+    if (error) throw new Error(error.message)
+    const row = Array.isArray(data) ? data[0] : data
+    if (!row?.invite_token) throw new Error('Invite link nahi bana.')
+    return location.origin + '/admin/invite?token=' + encodeURIComponent(row.invite_token)
+  }
   const inviteMember = async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget)
     const email = String(f.get('email') || '').trim().toLowerCase(); const role = String(f.get('role') || 'Manager'); const name = String(f.get('name') || '').trim()
     if (!email) return
     if (members.some(m => m.email.toLowerCase() === email)) { setMsg('Ye email pehle se team member hai.'); return }
-    const { error } = await supabase!.from('team_invites').upsert({ email, name, role, status: 'pending', invited_by: team?.email || '', expires_at: new Date(Date.now() + 7 * 864e5).toISOString() }, { onConflict: 'email' })
-    if (error) { setMsg('Invite save nahi hua: ' + error.message + ' (schema.sql ka naya hissa run karna parega)'); return }
-    audit(team?.email || '', 'Team invite', email + ' · ' + role); load(); e.currentTarget.reset()
-    setMsg(`Invite ban gaya ✓ Ab ${name || email} ko batayein: website par /admin kholein, "Have an invite or reset code?" dabayein, apni yahi email likh kar invite email mangwayein. Email ke link se login karte hi unka ${role} role mil jayega, phir woh apna password khud set karenge aur authenticator QR scan karenge.`) }
+    try { const link = await makeInviteLink(name, email, role)
+      setInviteLink(link); setInviteFor(`${name || email} · ${role}`)
+      audit(team?.email || '', 'Team invite link', email + ' · ' + role); load(); e.currentTarget.reset()
+      setMsg('Invite link ban gaya ✓ Neeche wala link copy karke member ko bhej dein. Link 7 din valid hai aur sirf ek dafa use hoga.')
+    } catch (ex: any) { setMsg('Invite link nahi bana: ' + (ex?.message || ex) + ' — agar pehli dafa hai to schema.sql ka naya hissa ek dafa run karna hoga.') } }
+  const regenerateInvite = async (inv: TeamInvite) => {
+    try { const link = await makeInviteLink(inv.name || '', inv.email, inv.role)
+      setInviteLink(link); setInviteFor(`${inv.name?.trim() || inv.email} · ${inv.role}`)
+      setMsg('Naya invite link ban gaya ✓ Purana link ab kaam nahi karega. Neeche wala link copy karke bhej dein.'); load()
+    } catch (ex: any) { setMsg('Naya link nahi bana: ' + (ex?.message || ex)) } }
+  const copyInviteLink = async () => {
+    try { await navigator.clipboard.writeText(inviteLink); setMsg('Invite link copy ho gaya ✓ Ab WhatsApp/email par member ko bhej dein.') }
+    catch { setMsg('Copy nahi hua — link par click karke khud select/copy kar lein.') } }
   const revokeInvite = async (inv: TeamInvite) => { if (!confirm(inv.email + ' ka invite cancel karein?')) return
     const { error } = await supabase!.from('team_invites').update({ status: 'revoked' }).eq('id', inv.id)
     setMsg(error ? error.message : inv.email + ' ka invite cancel ho gaya'); load() }
@@ -533,23 +613,28 @@ export function AdminTeam() {
     const { error } = await supabase!.from('team_members').delete().eq('user_id', m.user_id); setMsg(error ? error.message : m.email + ' removed'); audit(team?.email || '', 'Team remove', m.email); load() }
   return <Guard roles={['Owner']}><Head label="Team & Roles" title="Team & Roles" />{msg && <p className="ok">{msg}</p>}
     <form className="form feature" onSubmit={inviteMember}><h3>Naya Team Member Invite Karein</h3>
-      <p className="note">SQL ya Supabase dashboard ki zaroorat nahi. Yahan member ka naam, email aur role likhein — invite 7 din valid rahega.</p>
+      <p className="note">Yahin website se invite link banega. Naam, email aur role likhein, phir link copy karke member ko bhej dein — invite 7 din valid, sirf ek dafa use hoga.</p>
       <div className="row wrap"><input name="name" placeholder="Member ka naam" style={{ flex: 1 }} />
         <input name="email" type="email" required placeholder="Member ki email" style={{ flex: 2 }} />
         <select name="role" defaultValue="Manager">{['Manager', 'Order Staff', 'Content Editor'].map(r => <option key={r}>{r}</option>)}</select>
-        <button className="btn">Invite Banayein</button></div>
+        <button className="btn">Invite Link Banayein</button></div>
       <ol className="a-rolelist">
-        <li>Owner yahan invite banata hai (naam + email + role).</li>
-        <li>Member <b>/admin</b> kholta hai → <b>Have an invite or reset code?</b> → apni invite wali email likh kar invite email mangwata hai.</li>
-        <li>Email ke link se login karte hi uska role mil jata hai (Manager / Order Staff / Content Editor — jo Owner ne diya).</li>
-        <li>Phir member <b>apna password khud set</b> karta hai (12+ characters) — Owner ko password nahi pata hota.</li>
-        <li>Aakhir mein <b>authenticator QR scan</b> lazmi hai, bilkul Owner ki tarah. Us ke baghair panel nahi khulta.</li>
-      </ol></form>
+        <li>Owner yahan invite link banata hai aur copy karke member ko bhejta hai.</li>
+        <li>Member wahi link kholta hai — uski email aur role pehle se likha hota hai.</li>
+        <li>Member <b>apna password khud set</b> karta hai (12+ characters) — Owner ko password nahi pata hota.</li>
+        <li>Phir <b>authenticator QR scan</b> lazmi hai, bilkul Owner ki tarah. Us ke baghair panel nahi khulta.</li>
+      </ol>
+      {inviteLink && <div className="a-invite"><p><b>Invite link{inviteFor ? ' — ' + inviteFor : ''}</b></p>
+        <div className="row wrap"><input readOnly value={inviteLink} onFocus={e => e.currentTarget.select()} style={{ flex: 3 }} />
+        <button type="button" className="btn small" onClick={copyInviteLink}>Link Copy Karein</button>
+        <a className="btn small ghost" target="_blank" rel="noreferrer" href={'https://wa.me/?text=' + encodeURIComponent('Shola Pizza team invite link: ' + inviteLink)}>WhatsApp Par Bhejein</a></div>
+        <p className="note">Ye link sirf usi member ko bhejein. Naya link banane se purana link band ho jata hai.</p></div>}
+    </form>
     {invites.filter(i => i.status === 'pending').length > 0 && <><h3>Pending Invites</h3>
       {invites.filter(i => i.status === 'pending').map(inv => <div className="line" key={inv.id}>
         <span><b>{inv.name?.trim() || cleanEmailName(inv.email)}</b><br /><small className="a-dim">{inv.email}</small></span>
         <span>{inv.role}</span><span className="a-dim">{inv.expires_at ? 'Valid till ' + fmtDate(inv.expires_at) : ''}</span>
-        <button className="btn small ghost" onClick={() => revokeInvite(inv)}>Cancel Invite</button></div>)}</>}
+        <button className="btn small" onClick={() => regenerateInvite(inv)}>Naya Link Banayein</button><button className="btn small ghost" onClick={() => revokeInvite(inv)}>Cancel Invite</button></div>)}</>}
     <h3>Team Members ({members.length})</h3>
     {members.map(m => <div className="line" key={m.user_id}><span><b>{m.name?.trim() || cleanEmailName(m.email)}</b>{m.user_id === team?.user_id ? ' (you)' : ''}<br /><small className="a-dim">{m.email}</small></span>
       <input placeholder="Name" defaultValue={m.name || ''} style={{ maxWidth: 160 }} onBlur={e => { const v = e.target.value.trim(); if (v !== (m.name || '')) patch(m, { name: v }) }} />

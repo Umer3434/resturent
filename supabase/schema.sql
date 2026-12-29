@@ -284,17 +284,9 @@ select * from (values
 ) as v(customer_name,rating,headline,body,status)
 where not exists (select 1 from public.reviews);
 
--- ============================================================
--- PEHLA OWNER BANANA (sirf pehli dafa; dobara run par Owner row mehfooz rehti hai):
--- 1) Supabase > Authentication > Users > Add user
---    Apni email + strong password (12+ characters), "Auto Confirm" ON.
--- 2) Phir ye query apni email se run karo (UUID copy karne ki zaroorat nahi):
--- insert into public.team_members (user_id, email, role, active)
--- select id, email, 'Owner', true from auth.users where email = 'tumhari@email.com'
--- on conflict (user_id) do update set role = 'Owner', active = true;
--- 3) Website par /admin kholo, login karo, authenticator QR scan karke
---    two-step verification lazmi setup karo.
--- ============================================================
+-- Owner pehle se set hai. Naye team member ke liye koi dashboard user nahi banana:
+-- Owner website ke Team & Roles page se invite link banata hai, member usi link se
+-- apna password set karta hai aur authenticator QR scan karta hai.
 
 -- ============ CUSTOMER ACCOUNTS (addresses + favourites) ============
 create table if not exists public.customer_addresses (
@@ -498,3 +490,85 @@ returns void language sql security definer set search_path = public as $$
   update public.team_members set must_set_password = false where user_id = auth.uid();
 $$;
 grant execute on function public.complete_team_password_setup() to authenticated;
+
+-- ============ v18: direct team invite LINK (site se hi) ============
+-- Owner Team page se invite banata hai, copyable link milta hai, member ko bhejta hai.
+-- Link mein random token hai; database mein sirf uska SHA-256 hash save hota hai.
+-- Token 7 din valid, sirf ek dafa use hota hai, aur sirf invite wali email ke liye.
+create extension if not exists pgcrypto;
+alter table public.team_invites add column if not exists token_hash text;
+create unique index if not exists team_invites_token_hash_idx
+  on public.team_invites(token_hash) where token_hash is not null;
+
+create or replace function public.create_team_invite(p_name text, p_email text, p_role text)
+returns table(invite_id uuid, invite_token text, invite_email text, invite_role text, invite_expires_at timestamptz)
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  v_email text := lower(trim(coalesce(p_email,'')));
+  v_token text;
+  v_id uuid;
+  v_expires timestamptz := now() + interval '7 days';
+begin
+  if not public.is_owner() then raise exception 'Sirf Owner invite bana sakta hai'; end if;
+  if v_email = '' or position('@' in v_email) = 0 then raise exception 'Sahi email likhein'; end if;
+  if p_role not in ('Manager','Order Staff','Content Editor') then raise exception 'Sahi role chunein'; end if;
+  if exists (select 1 from public.team_members where lower(email)=v_email and active) then
+    raise exception 'Ye email pehle se team member hai';
+  end if;
+  v_token := encode(extensions.gen_random_bytes(32), 'hex');
+  insert into public.team_invites(email,name,role,status,invited_by,expires_at,accepted_at,token_hash)
+  values(v_email, trim(coalesce(p_name,'')), p_role, 'pending',
+         lower(coalesce(auth.jwt()->>'email','')), v_expires, null,
+         encode(extensions.digest(v_token,'sha256'),'hex'))
+  on conflict(email) do update
+    set name=excluded.name, role=excluded.role, status='pending',
+        invited_by=excluded.invited_by, expires_at=excluded.expires_at,
+        accepted_at=null, token_hash=excluded.token_hash
+  returning id into v_id;
+  insert into public.audit_log(actor,action,detail)
+  values(lower(coalesce(auth.jwt()->>'email','')),'Team invite link created',v_email||' · '||p_role);
+  return query select v_id, v_token, v_email, p_role, v_expires;
+end $$;
+revoke all on function public.create_team_invite(text,text,text) from public, anon;
+grant execute on function public.create_team_invite(text,text,text) to authenticated;
+
+-- Link khulne par member ko sirf naam/email/role dikhana hai; token/hash wapas nahi jata.
+create or replace function public.get_team_invite(p_token text)
+returns table(invite_name text, invite_email text, invite_role text, invite_expires_at timestamptz)
+language sql security definer set search_path = public, extensions as $$
+  select name, email, role, expires_at
+  from public.team_invites
+  where token_hash = encode(extensions.digest(coalesce(p_token,''),'sha256'),'hex')
+    and status='pending' and expires_at > now()
+  limit 1;
+$$;
+revoke all on function public.get_team_invite(text) from public;
+grant execute on function public.get_team_invite(text) to anon, authenticated;
+
+-- Password set/login ke baad token claim: email match lazmi, invite atomically accepted.
+create or replace function public.claim_team_invite_token(p_token text)
+returns text language plpgsql security definer set search_path = public, extensions as $$
+declare inv public.team_invites%rowtype; my_email text;
+begin
+  my_email := lower(coalesce(auth.jwt()->>'email',''));
+  if auth.uid() is null or my_email='' then raise exception 'Pehle invite wali email se account banayein/login karein'; end if;
+  if exists (select 1 from public.team_members where user_id=auth.uid() and active) then
+    raise exception 'Ye account pehle se team member hai';
+  end if;
+  update public.team_invites
+     set status='accepted', accepted_at=now(), token_hash=null
+   where token_hash=encode(extensions.digest(coalesce(p_token,''),'sha256'),'hex')
+     and status='pending' and expires_at>now() and lower(email)=my_email
+   returning * into inv;
+  if not found then raise exception 'Invite link galat, expire, use ho chuka, ya email match nahi karti'; end if;
+  insert into public.team_members(user_id,email,role,active,name,must_set_password)
+  values(auth.uid(),my_email,inv.role,true,nullif(trim(inv.name),''),false)
+  on conflict(user_id) do update
+    set email=excluded.email, role=excluded.role, active=true,
+        name=coalesce(excluded.name,public.team_members.name), must_set_password=false;
+  insert into public.audit_log(actor,action,detail)
+  values(my_email,'Team invite link accepted',inv.role);
+  return inv.role;
+end $$;
+revoke all on function public.claim_team_invite_token(text) from public, anon;
+grant execute on function public.claim_team_invite_token(text) to authenticated;
