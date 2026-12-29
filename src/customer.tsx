@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { AREAS, calcTotals, DEALS, statusSteps, validatePromo, GALLERY, SAMPLE_BLOG, SAMPLE_CHEFS, SAMPLE_MENU, SAMPLE_REVIEWS, fmtDate, loadOrders, notify, rs, saveOrder, supabase, type CartLine, type ContentItem, type Deal, type MenuItem, type Notif, type Order, type Review, type Settings } from './lib'
+import { AREAS, calcTotals, DEALS, statusSteps, validatePromo, GALLERY, SAMPLE_BLOG, SAMPLE_CHEFS, SAMPLE_MENU, SAMPLE_REVIEWS, fixChefImage, fixMenuImage, fmtDate, loadOrders, notify, rs, saveOrder, supabase, type CartLine, type ContentItem, type Deal, type MenuItem, type Notif, type Order, type Review, type Settings } from './lib'
 
 export type Ctx = { menu: MenuItem[]; cart: CartLine[]; add: (i: MenuItem, size: string, opts?: { unit: number; label: string; qty: number }) => void; openCart: () => void; userEmail: string; setQty: (idx: number, q: number) => void; clear: () => void; deals: Deal[]; content: ContentItem[]; reviews: Review[]; settings: Settings | null }
 let ctx: Ctx
@@ -24,9 +24,9 @@ export function CustomerLayout() {
   const [content, setContent] = useState<ContentItem[]>([])
   const [reviews, setReviews] = useState<Review[]>([])
   const [settings, setSettings] = useState<Settings | null>(null)
-  useEffect(() => { supabase?.from('menu_items').select('*').order('name').then(({ data }) => { if (data?.length) setMenu(data as MenuItem[]) })
+  useEffect(() => { supabase?.from('menu_items').select('*').order('name').then(({ data }) => { if (data?.length) setMenu((data as MenuItem[]).map(m => ({ ...m, image: fixMenuImage(m.name, m.image) }))) })
     supabase?.from('deals').select('*').eq('active', true).order('sort_order').then(({ data }) => { if (data?.length) setDeals(data as Deal[]) })
-    supabase?.from('content_items').select('*').eq('active', true).order('sort_order').then(({ data }) => { if (data?.length) setContent(data as ContentItem[]) })
+    supabase?.from('content_items').select('*').eq('active', true).order('sort_order').then(({ data }) => { if (data?.length) setContent((data as ContentItem[]).map(c => c.type === 'chef' ? { ...c, image: fixChefImage(c.title, c.image) } : c)) })
     supabase?.from('reviews').select('*').eq('status', 'Approved').order('created_at', { ascending: false }).then(({ data }) => { if (data?.length) setReviews(data as Review[]) })
     supabase?.from('shop_settings').select('*').eq('id', 1).maybeSingle().then(({ data }) => { if (data) setSettings(data as Settings) }) }, [])
   const [drawer, setDrawer] = useState(false); const [userEmail, setUserEmail] = useState(''); const [mobileOpen, setMobileOpen] = useState(false)
@@ -56,15 +56,15 @@ export function CustomerLayout() {
       <Logo />
       <div className="x-navright">
         <Link to="/customer/menu" aria-label="Search" className="x-iconbtn"><Ico d="M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm4.5 10.5L21 21" /></Link>
-        {userEmail ? <Link to="/customer/account" className="x-login"><Ico d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8c1-3.5 3.8-5 7-5s6 1.5 7 5" size={18} />{userEmail.split('@')[0]}</Link>
-          : <Link to="/customer/login" className="x-login"><Ico d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8c1-3.5 3.8-5 7-5s6 1.5 7 5" size={18} />LOGIN</Link>}
+        {userEmail ? <Link to="/customer/account" className="x-login"><Ico d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8c1-3.5 3.8-5 7-5s6 1.5 7 5" size={18} /><span className="x-loginlabel">{userEmail.split('@')[0]}</span></Link>
+          : <Link to="/customer/login" className="x-login"><Ico d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8c1-3.5 3.8-5 7-5s6 1.5 7 5" size={18} /><span className="x-loginlabel">LOGIN</span></Link>}
         <button className="x-iconbtn x-cart" aria-label="Cart" onClick={() => setDrawer(true)}><Ico d="M3 4h2l2.4 12.2A2 2 0 0 0 9.4 18h8.4a2 2 0 0 0 2-1.6L21 8H6m3 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm9 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2z" />{count > 0 && <span className="x-badge">{count}</span>}</button>
         <Link to="/customer/menu" className="x-ordernow">ORDER NOW</Link>
       </div>
     </div>
     {mobileOpen && <nav className="x-mobilemenu">
       {links.map(([t, p]) => <NavLink key={p} to={p} end={p === '/customer'} onClick={() => setMobileOpen(false)}>{t}</NavLink>)}
-      <Link to="/customer/login" onClick={() => setMobileOpen(false)}>Login</Link>
+      {userEmail ? <Link to="/customer/account" onClick={() => setMobileOpen(false)}>My Account</Link> : <Link to="/customer/login" onClick={() => setMobileOpen(false)}>Login</Link>}
       <Link to="/customer/track" onClick={() => setMobileOpen(false)}>Track Order</Link>
       <Link to="/customer/menu" className="x-ordernow x-full" onClick={() => setMobileOpen(false)}>ORDER NOW</Link>
     </nav>}
@@ -148,7 +148,7 @@ export function Home() {
   useEffect(() => { setSlide(0); if (slides.length < 2) return; const t = setInterval(() => setSlide(v => (v + 1) % slides.length), 5000); return () => clearInterval(t) }, [slides.length])
   const s = slides[slide % slides.length] || slides[0]
   const img = (id: string) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=900&q=80`
-  const P = { tikka: img('photo-1565299624946-b28f40a0ae38'), cheesepull: img('photo-1574071318508-1cdbab80d002'), margherita: img('photo-1571407970349-bc81e7e96d47'), bbq: img('photo-1604382354936-07c5d9983bd3'), wings: img('photo-1608039755401-742074f0548d'), veggie: img('photo-1511689660979-10d2b1aada49'), oven: img('photo-1513104890138-7c749659a591'), pepperoni: img('photo-1628840042765-356cda07504e'), special: img('photo-1593560708920-61dd98c46a4e') }
+  const P = { tikka: img('photo-1565299624946-b28f40a0ae38'), cheesepull: img('photo-1574071318508-1cdbab80d002'), margherita: img('photo-1571407970349-bc81e7e96d47'), bbq: 'https://images.pexels.com/photos/29839587/pexels-photo-29839587.jpeg?auto=compress&cs=tinysrgb&w=900', wings: img('photo-1608039755401-742074f0548d'), veggie: img('photo-1511689660979-10d2b1aada49'), oven: img('photo-1513104890138-7c749659a591'), pepperoni: img('photo-1628840042765-356cda07504e'), special: img('photo-1593560708920-61dd98c46a4e') }
   const find = (name: string, price: number, image: string, description = ''): MenuItem => menu.find(m => m.name === name) || { id: name, name, description, price, category: 'Pizzas', image, available: true }
   const iconic = [
     { item: find('Shola Special', 1499, P.special, 'Our signature — tikka, fajita, olives, jalapenos and double cheese.'), badge: 'Spicy Fire', old: 1699, desc: 'Our signature — tikka, fajita, olives, jalapenos and double cheese.' },
@@ -160,16 +160,16 @@ export function Home() {
       { name: 'Chicken Tikka', desc: 'Smoky tikka chicken, onions, green chillies, mozzarella.', price: 1199, image: P.tikka },
       { name: 'BBQ Chicken', desc: 'Char-grilled BBQ chicken, red onions, smoky sauce.', price: 1249, image: P.bbq },
       { name: 'Pepperoni Blast', desc: 'Double pepperoni, mozzarella, oregano dust.', price: 1399, image: P.pepperoni },
-      { name: 'Classic Margherita', desc: 'San Marzano tomato, fresh mozzarella, basil.', price: 899, image: P.margherita },
+      { name: 'Classic Margherita', desc: 'San Marzano tomato, fresh mozzarella, basil.', price: 899, image: 'https://images.pexels.com/photos/19102880/pexels-photo-19102880.jpeg?auto=compress&cs=tinysrgb&w=900' },
       { name: 'Veggie Supreme', desc: 'Mushrooms, olives, capsicum, sweet corn, onions.', price: 1049, image: P.veggie },
-      { name: 'Shola Special', desc: 'Tikka, fajita, olives, jalapenos, double cheese.', price: 1499, image: P.special }],
+      { name: 'Shola Special', desc: 'Tikka, fajita, olives, jalapenos, double cheese.', price: 1499, image: 'https://images.pexels.com/photos/4042014/pexels-photo-4042014.jpeg?auto=compress&cs=tinysrgb&w=900' }],
     Sides: [
-      { name: 'Cheesy Garlic Bread', desc: 'Buttery garlic bread with herbs.', price: 449, image: img('photo-1573140247632-f8fd74997d5c') },
+      { name: 'Cheesy Garlic Bread', desc: 'Buttery garlic bread with herbs.', price: 449, image: 'https://images.pexels.com/photos/6170675/pexels-photo-6170675.jpeg?auto=compress&cs=tinysrgb&w=900' },
       { name: 'Flame Hot Wings (6 pc)', desc: '6 wings, smoky BBQ glaze.', price: 649, image: P.wings },
       { name: 'Loaded Cheese Fries', desc: 'Cheese sauce, chicken chunks, jalapenos.', price: 549, image: img('photo-1573080496219-bb080dd4f877') }],
     Pastas: [
-      { name: 'Chicken Alfredo Pasta', desc: 'Creamy white sauce, grilled chicken, parmesan.', price: 949, image: img('photo-1621996346565-e3dbc646d9a9') },
-      { name: 'Tikka Masala Pasta', desc: 'Tikka chicken tossed in spicy creamy sauce.', price: 899, image: img('photo-1563379926898-05f4575a45d8') }],
+      { name: 'Chicken Alfredo Pasta', desc: 'Creamy white sauce, grilled chicken, parmesan.', price: 949, image: 'https://images.pexels.com/photos/5175578/pexels-photo-5175578.jpeg?auto=compress&cs=tinysrgb&w=900' },
+      { name: 'Tikka Masala Pasta', desc: 'Tikka chicken tossed in spicy creamy sauce.', price: 899, image: img('photo-1621996346565-e3dbc646d9a9') }],
     Deals: [
       { name: 'Duo Deal', desc: '2 Medium pizzas + loaded fries.', price: 2199, image: P.cheesepull },
       { name: 'Family Feast', desc: '2 Large pizzas + garlic bread + 1.5L drink.', price: 3499, image: P.oven },
@@ -543,38 +543,59 @@ export function Track() {
     {(found.status === 'Delivered' || found.status === 'Picked Up') && <ReviewForm order={found} phone={phone} />}</div>}</main>
 }
 
-async function submitReview(orderNumber: string, phone: string, name: string, rating: number, headline: string, body: string) {
-  if (!supabase) return 'Reviews need Supabase connected.'
+type PendingReview = { customer_name: string; rating: number; headline: string; body: string; order_number: string; created_at: string }
+const loadPendingReviews = (): PendingReview[] => { try { return JSON.parse(localStorage.getItem('shola-my-reviews') || '[]') } catch { return [] } }
+function savePendingReview(r: PendingReview) {
+  const all = [r, ...loadPendingReviews().filter(x => x.order_number !== r.order_number)]
+  localStorage.setItem('shola-my-reviews', JSON.stringify(all))
+}
+async function submitReview(orderNumber: string, phone: string, name: string, rating: number, headline: string, body: string): Promise<{ ok: boolean; message: string }> {
+  if (!supabase) return { ok: false, message: 'Reviews need Supabase connected.' }
   const { error } = await supabase.rpc('submit_review', { p_order_number: orderNumber.trim().toUpperCase(), p_phone: phone, p_name: name, p_rating: rating, p_headline: headline, p_body: body })
-  if (!error) return 'Review received, thank you! It will appear once the shop approves it.'
-  if (/submit_review|function/i.test(error.message)) return 'Review system is being updated — please try again shortly.'
-  return error.message
+  if (!error) {
+    savePendingReview({ customer_name: name, rating, headline, body, order_number: orderNumber.trim().toUpperCase(), created_at: new Date().toISOString() })
+    return { ok: true, message: 'Review submitted ✓ It is now Pending — the shop will approve it, then it will show publicly here. You can see your review below with a Pending badge until then.' }
+  }
+  if (/submit_review|function/i.test(error.message)) return { ok: false, message: 'Review system is being updated — please try again shortly.' }
+  return { ok: false, message: error.message }
+}
+function MyPendingReviews() {
+  const { reviews } = useCtx(); const [mine] = useState<PendingReview[]>(loadPendingReviews)
+  const pending = mine.filter(r => !reviews.some(a => a.order_number === r.order_number))
+  if (!pending.length) return null
+  return <div className="x-mypending">{pending.map(r => <article className="x-review x-pendingreview" key={r.order_number}>
+    <span className="x-pendingbadge">⏳ Pending shop approval</span>
+    <Stars n={r.rating} />{r.headline && <h3>{r.headline}</h3>}<p>{r.body}</p>
+    <div className="x-rowbetween"><strong>{r.customer_name} (you)</strong><span className="note">Order {r.order_number}</span></div>
+    <p className="note">Only you can see this right now. Once the shop approves it in the admin panel, it will show publicly with the other reviews.</p>
+  </article>)}</div>
 }
 function RatingSelect() { return <select name="rating"><option value="5">★★★★★ (5)</option><option value="4">★★★★ (4)</option><option value="3">★★★ (3)</option><option value="2">★★ (2)</option><option value="1">★ (1)</option></select> }
 export function WriteReview() {
-  const [open, setOpen] = useState(false); const [msg, setMsg] = useState('')
-  if (!open) return <div className="x-center" style={{ marginBottom: 28 }}><button className="x-btn" onClick={() => setOpen(true)}>WRITE A REVIEW</button><p className="note">Ordered from us? Review with your order number — it shows after shop approval.</p></div>
-  return <form className="form x-reviewform" onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget)
-    setMsg(await submitReview(String(f.get('order_number')), String(f.get('phone')), String(f.get('name')), Number(f.get('rating')), String(f.get('headline') || ''), String(f.get('body'))) ) }}>
+  const [open, setOpen] = useState(false); const [msg, setMsg] = useState(''); const [done, setDone] = useState(0)
+  if (!open) return <div className="x-center" style={{ marginBottom: 28 }}><button className="x-btn" onClick={() => setOpen(true)}>WRITE A REVIEW</button><p className="note">Ordered from us? Review with your order number — it shows publicly after shop approval.</p><MyPendingReviews key={done} /></div>
+  return <><form className="form x-reviewform" onSubmit={async e => { e.preventDefault(); const form = e.currentTarget; const f = new FormData(form)
+    const r = await submitReview(String(f.get('order_number')), String(f.get('phone')), String(f.get('name')), Number(f.get('rating')), String(f.get('headline') || ''), String(f.get('body')))
+    setMsg(r.message); if (r.ok) { form.reset(); setDone(d => d + 1); setOpen(false) } }}>
     <h3>Write a Review ⭐</h3>
     <input name="name" required placeholder="Your name" />
     <input name="order_number" required placeholder="Order number (SP-1234)" />
     <input name="phone" required placeholder="Phone used on the order (03xx-xxxxxxx)" />
     <RatingSelect />
     <input name="headline" placeholder="Headline (optional)" /><textarea name="body" required placeholder="How was the pizza?" rows={3} />
-    <button className="btn">Submit Review</button>{msg && <p className="ok">{msg}</p>}</form>
+    <button className="btn">Submit Review</button>{msg && <p className="ok">{msg}</p>}</form><MyPendingReviews key={done} /></>
 }
 function ReviewForm({ order, phone }: { order: Order; phone: string }) {
-  const [msg, setMsg] = useState('')
-  return <form className="form" onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget)
-    setMsg(await submitReview(order.id, String(f.get('phone') || phone), order.customer, Number(f.get('rating')), String(f.get('headline') || ''), String(f.get('body'))) ) }}>
+  const [msg, setMsg] = useState(''); const [done, setDone] = useState(0)
+  return <><form className="form" onSubmit={async e => { e.preventDefault(); const form = e.currentTarget; const f = new FormData(form)
+    const r = await submitReview(order.id, String(f.get('phone') || phone), order.customer, Number(f.get('rating')), String(f.get('headline') || ''), String(f.get('body')))
+    setMsg(r.message); if (r.ok) { form.reset(); setDone(d => d + 1) } }}>
     <h3>Leave your review ⭐</h3>
     {!phone && <input name="phone" required placeholder="Phone used on the order" />}
     <RatingSelect />
     <input name="headline" placeholder="Headline (optional)" /><textarea name="body" required placeholder="How was the pizza?" rows={3} />
-    <button className="btn">Submit Review</button>{msg && <p className="ok">{msg}</p>}</form>
+    <button className="btn">Submit Review</button>{msg && <p className="ok">{msg}</p>}</form><MyPendingReviews key={done} /></>
 }
-
 function authError(message: string, provider?: string) {
   if (/provider.*not enabled|unsupported provider|provider is not enabled|validation_failed/i.test(message))
     return `${provider || 'This login'} is not enabled yet. Please enable it in the Supabase dashboard (Authentication > Providers), then try again.`
@@ -664,6 +685,6 @@ export function Account() {
     <h3>Favourite Items</h3>
     <div className="row wrap">{menu.map(m => <button key={m.id} className={'tab' + (favs.includes(m.name) ? ' active' : '')} onClick={() => toggleFav(m.name)}>{favs.includes(m.name) ? '❤️ ' : '🤍 '}{m.name}</button>)}</div>
     <h3>My Reviews</h3>
-    {myReviews.map(r => <div className="feature" key={r.id}><p className="stars">{'★'.repeat(r.rating)}</p><p>{r.body}</p><p className="note">{r.status} · Order {r.order_number}</p>{r.reply && <p><b>Shop reply:</b> {r.reply}</p>}</div>)}
+    {myReviews.map(r => <div className="feature" key={r.id}><p className="stars">{'★'.repeat(r.rating)}</p><p>{r.body}</p><p className="note">{r.status === 'Pending' ? '⏳ Pending shop approval' : r.status} · Order {r.order_number}</p>{r.reply && <p><b>Shop reply:</b> {r.reply}</p>}</div>)}
     {!myReviews.length && <p className="empty">No reviews yet.</p>}</main>
 }

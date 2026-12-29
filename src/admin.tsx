@@ -367,10 +367,17 @@ export function AdminCustomers() {
 
 export function AdminReviews() {
   const [reviews, setReviews] = useState<Review[]>([]); const [filter, setFilter] = useState('All'); const [msg, setMsg] = useState('')
-  const load = () => supabase?.from('reviews').select('*').order('created_at', { ascending: false }).then(({ data }) => data && setReviews(data as Review[]))
+  const load = () => supabase?.from('reviews').select('*').order('created_at', { ascending: false }).then(({ data, error }) => { if (error) setMsg(error.message); else if (data) setReviews(data as Review[]) })
   useEffect(() => { load() }, [])
-  const patch = async (r: Review, fields: Partial<Review>) => { const { error } = await supabase!.from('reviews').update(fields).eq('id', r.id); setMsg(error ? error.message : 'Review update ✓'); audit(team?.email || '', 'Review update', r.customer_name + ' ' + JSON.stringify(fields)); load() }
+  const patch = async (r: Review, fields: Partial<Review>) => {
+    const { data, error } = await supabase!.from('reviews').update(fields).eq('id', r.id).select()
+    if (error) { setMsg(error.message); return }
+    if (!data?.length) { setMsg('Review was not updated — your role may not have permission.'); return }
+    setMsg(fields.status === 'Approved' ? 'Review approved ✓ It now shows on the website.' : 'Review update ✓')
+    audit(team?.email || '', 'Review update', r.customer_name + ' ' + JSON.stringify(fields)); load()
+  }
   const list = reviews.filter(r => filter === 'All' || r.status === filter)
+    .sort((a, b) => (a.status === 'Pending' ? 0 : 1) - (b.status === 'Pending' ? 0 : 1) || +new Date(b.created_at) - +new Date(a.created_at))
   const approved = reviews.filter(r => r.status === 'Approved')
   return <Guard roles={['Owner', 'Manager']}><Head label="Reviews" title="Customer Reviews" />{msg && <p className="ok">{msg}</p>}
     <div className="grid3"><div className="feature"><h3>{approved.length ? (approved.reduce((s, r) => s + r.rating, 0) / approved.length).toFixed(1) + ' ★' : '—'}</h3><p>Average rating</p></div>
@@ -378,7 +385,7 @@ export function AdminReviews() {
     <div className="row wrap">{['All', 'Pending', 'Approved', 'Hidden'].map(f => <button key={f} className={'tab' + (filter === f ? ' active' : '')} onClick={() => setFilter(f)}>{f}</button>)}</div>
     {list.map(r => <div className="feature" key={r.id}><p className="stars">{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</p>
       <strong>{r.headline || 'Review'} — {r.customer_name}</strong><p>{r.body}</p>
-      <p className="note">{r.status}{r.order_number ? ' · Order ' + r.order_number : ''} · {fmtDate(r.created_at)}</p>
+      <p className="note">{r.status === 'Pending' ? '⏳ Pending approval' : r.status}{r.order_number ? ' · Order ' + r.order_number : ''} · {fmtDate(r.created_at)}</p>
       {r.reply && <p><b>Shop reply:</b> {r.reply}</p>}
       <div className="row wrap"><input placeholder="Write a reply..." id={`reply-${r.id}`} defaultValue={r.reply} />
         <button className="btn small" onClick={() => patch(r, { reply: (document.getElementById(`reply-${r.id}`) as HTMLInputElement).value })}>Reply Save</button>

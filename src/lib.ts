@@ -10,16 +10,43 @@ export type CartLine = { item: MenuItem; size: string; qty: number; unit: number
 export type Order = { id: string; customer: string; phone: string; address: string; total: number; status: string; payment: string; created_at: string; items: string }
 
 const img = (id: string) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=900&q=80`
+const pex = (id: number) => `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=900`
+// Verified-correct photos (checked visually 2026-12-29): gender/name-matched chefs + name-matched menu items.
+// Only replaces the known wrong stock IDs below, so a photo the admin sets later is never overridden.
+export const CHEF_IMAGES: Record<string, string> = {
+  'chef bilal ahmed': pex(8629122),   // male chef, white coat, arms crossed
+  'chef areeba khan': pex(31065398),  // female chef, apron, smiling with spoon
+  'chef daniyal sheikh': pex(4253302),// male chef cooking at a pan
+  'chef mahnoor fatima': pex(4920541),// female chef in kitchen with apron
+}
+const WRONG_CHEF_IDS = ['photo-1577219491135-ce391730fb2c', 'photo-1595475207225-428b62bda831', 'photo-1583394293214-28ded15ee548', 'photo-1607631568010-a87245c0daf8']
+export function fixChefImage(title: string, image: string) {
+  const good = CHEF_IMAGES[title.trim().toLowerCase()]
+  return good && (!image || WRONG_CHEF_IDS.some(id => image.includes(id))) ? good : image
+}
+const MENU_FIXES: Record<string, { bad: string[]; good: string }> = {
+  'cheesy garlic bread': { bad: ['photo-1573140247632-f8fd74997d5c'], good: pex(6170675) },
+  'garlic bread': { bad: ['photo-1573140247632-f8fd74997d5c'], good: pex(6170675) },
+  'bbq chicken': { bad: ['photo-1574071318508-1cdbab80d002', 'photo-1604382354936-07c5d9983bd3'], good: pex(29839587) },
+  'classic margherita': { bad: ['photo-1604382354936-07c5d9983bd3'], good: pex(19102880) },
+  'shola special': { bad: ['photo-1548365328-8c6db3220e4c'], good: pex(4042014) },
+  'chicken alfredo pasta': { bad: ['photo-1621996346565-e3dbc646d9a9'], good: pex(5175578) },
+  'tikka masala pasta': { bad: ['photo-1563379926898-05f4575a45d8'], good: img('photo-1621996346565-e3dbc646d9a9') },
+}
+export function fixMenuImage(name: string, image: string) {
+  const fix = MENU_FIXES[name.trim().toLowerCase()]
+  return fix && (!image || fix.bad.some(id => image.includes(id))) ? fix.good : image
+}
 export const SAMPLE_MENU: MenuItem[] = [
   { id: '1', name: 'Chicken Tikka', description: 'Smoky tikka chicken, onions, green chillies, mozzarella.', price: 1199, category: 'Pizzas', image: img('photo-1565299624946-b28f40a0ae38'), available: true },
-  { id: '2', name: 'BBQ Chicken', description: 'Char-grilled BBQ chicken, red onions, smoky sauce.', price: 1249, category: 'Pizzas', image: img('photo-1574071318508-1cdbab80d002'), available: true },
+  { id: '2', name: 'BBQ Chicken', description: 'Char-grilled BBQ chicken, red onions, smoky sauce.', price: 1249, category: 'Pizzas', image: pex(29839587), available: true },
   { id: '3', name: 'Pepperoni Blast', description: 'Double pepperoni, mozzarella, oregano dust.', price: 1399, category: 'Pizzas', image: img('photo-1628840042765-356cda07504e'), available: true },
   { id: '4', name: 'Veggie Supreme', description: 'Mushrooms, olives, capsicum, sweet corn, onions.', price: 1049, category: 'Pizzas', image: img('photo-1511689660979-10d2b1aada49'), available: true },
-  { id: '5', name: 'Classic Margherita', description: 'San Marzano tomato, fresh mozzarella, basil.', price: 899, category: 'Pizzas', image: img('photo-1604382354936-07c5d9983bd3'), available: true },
-  { id: '6', name: 'Shola Special', description: 'Tikka, fajita, olives, jalapenos, double cheese.', price: 1499, category: 'Pizzas', image: img('photo-1548365328-8c6db3220e4c'), available: true },
-  { id: '13', name: 'Chicken Alfredo Pasta', description: 'Creamy white sauce, grilled chicken, parmesan.', price: 949, category: 'Pastas', image: img('photo-1621996346565-e3dbc646d9a9'), available: true },
-  { id: '14', name: 'Tikka Masala Pasta', description: 'Desi tikka masala pasta, mozzarella bake.', price: 899, category: 'Pastas', image: img('photo-1563379926898-05f4575a45d8'), available: true },
-  { id: '7', name: 'Cheesy Garlic Bread', description: 'Buttery garlic bread with herbs.', price: 449, category: 'Sides', image: img('photo-1573140247632-f8fd74997d5c'), available: true },
+  { id: '5', name: 'Classic Margherita', description: 'San Marzano tomato, fresh mozzarella, basil.', price: 899, category: 'Pizzas', image: pex(19102880), available: true },
+  { id: '6', name: 'Shola Special', description: 'Tikka, fajita, olives, jalapenos, double cheese.', price: 1499, category: 'Pizzas', image: pex(4042014), available: true },
+  { id: '13', name: 'Chicken Alfredo Pasta', description: 'Creamy white sauce, grilled chicken, parmesan.', price: 949, category: 'Pastas', image: pex(5175578), available: true },
+  { id: '14', name: 'Tikka Masala Pasta', description: 'Desi tikka masala pasta, mozzarella bake.', price: 899, category: 'Pastas', image: img('photo-1621996346565-e3dbc646d9a9'), available: true },
+  { id: '7', name: 'Cheesy Garlic Bread', description: 'Buttery garlic bread with herbs.', price: 449, category: 'Sides', image: pex(6170675), available: true },
   { id: '8', name: 'Flame Hot Wings (6 pc)', description: '6 wings, smoky BBQ glaze.', price: 649, category: 'Sides', image: img('photo-1608039755401-742074f0548d'), available: true },
   { id: '9', name: 'Loaded Cheese Fries', description: 'Cheese sauce, chicken chunks, jalapenos.', price: 549, category: 'Sides', image: img('photo-1573080496219-bb080dd4f877'), available: true },
   { id: '10', name: 'Mint Margarita', description: 'Fresh mint, lemon, soda. 500ml.', price: 249, category: 'Drinks', image: img('photo-1551538827-9c037cb4f32a'), available: true },
@@ -32,10 +59,10 @@ export const DEALS = [
   { name: 'Lunch Rush', text: '1 Small pizza + drink, every day from 12 to 4.', price: 799, image: img('photo-1571407970349-bc81e7e96d47') },
 ]
 export const SAMPLE_CHEFS = [
-  { id: 'sc1', type: 'chef', title: 'Chef Bilal Ahmed', subtitle: 'Head Pizza Chef', body: '', image: img('photo-1577219491135-ce391730fb2c'), active: true, sort_order: 1 },
-  { id: 'sc2', type: 'chef', title: 'Chef Areeba Khan', subtitle: 'Dough & Fermentation', body: '', image: img('photo-1595475207225-428b62bda831'), active: true, sort_order: 2 },
-  { id: 'sc3', type: 'chef', title: 'Chef Daniyal Sheikh', subtitle: 'Grill & Tikka Specialist', body: '', image: img('photo-1583394293214-28ded15ee548'), active: true, sort_order: 3 },
-  { id: 'sc4', type: 'chef', title: 'Chef Mahnoor Fatima', subtitle: 'Pastas & Sides', body: '', image: img('photo-1607631568010-a87245c0daf8'), active: true, sort_order: 4 },
+  { id: 'sc1', type: 'chef', title: 'Chef Bilal Ahmed', subtitle: 'Head Pizza Chef', body: '', image: pex(8629122), active: true, sort_order: 1 },
+  { id: 'sc2', type: 'chef', title: 'Chef Areeba Khan', subtitle: 'Dough & Fermentation', body: '', image: pex(31065398), active: true, sort_order: 2 },
+  { id: 'sc3', type: 'chef', title: 'Chef Daniyal Sheikh', subtitle: 'Grill & Tikka Specialist', body: '', image: pex(4253302), active: true, sort_order: 3 },
+  { id: 'sc4', type: 'chef', title: 'Chef Mahnoor Fatima', subtitle: 'Pastas & Sides', body: '', image: pex(4920541), active: true, sort_order: 4 },
 ]
 export const SAMPLE_BLOG = [
   { id: 'sb1', type: 'blog', title: 'Why our dough rests for 24 hours', subtitle: 'December 18, 2026', body: 'Slow fermentation is the secret behind our light, blistered crust. Here is what happens in those 24 hours.', image: img('photo-1513104890138-7c749659a591'), active: true, sort_order: 1 },

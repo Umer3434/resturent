@@ -414,3 +414,32 @@ begin
   values (coalesce(nullif(trim(p_name),''), o.customer_name), p_rating, coalesce(p_headline,''), trim(p_body), o.order_number, 'Pending');
 end $$;
 grant execute on function public.submit_review(text,text,text,int,text,text) to anon, authenticated;
+
+-- ============ v10 FIXES (re-run this whole file once) ============
+-- Correct photos: gender/name-matched chefs, name-matched menu items.
+-- Guarded by the old wrong image IDs, so admin-chosen photos are not overwritten.
+update public.content_items set image='https://images.pexels.com/photos/8629122/pexels-photo-8629122.jpeg?auto=compress&cs=tinysrgb&w=900'
+  where type='chef' and title in ('Chef Bilal Ahmed','Chef Imran') and image like '%photo-1577219491135-ce391730fb2c%';
+update public.content_items set image='https://images.pexels.com/photos/31065398/pexels-photo-31065398.jpeg?auto=compress&cs=tinysrgb&w=900'
+  where type='chef' and title in ('Chef Areeba Khan','Chef Ayesha') and image like '%photo-1595475207225-428b62bda831%';
+update public.content_items set image='https://images.pexels.com/photos/4253302/pexels-photo-4253302.jpeg?auto=compress&cs=tinysrgb&w=900'
+  where type='chef' and title in ('Chef Daniyal Sheikh','Chef Bilal') and image like '%photo-1607631568010-a87245c0daf8%';
+update public.content_items set image='https://images.pexels.com/photos/4920541/pexels-photo-4920541.jpeg?auto=compress&cs=tinysrgb&w=900'
+  where type='chef' and title in ('Chef Mahnoor Fatima','Chef Sana') and image like '%photo-1583394293214-28ded15ee548%';
+-- Daniyal row may also carry the sample male-portrait ID:
+update public.content_items set image='https://images.pexels.com/photos/4253302/pexels-photo-4253302.jpeg?auto=compress&cs=tinysrgb&w=900'
+  where type='chef' and title='Chef Daniyal Sheikh' and image like '%photo-1583394293214-28ded15ee548%';
+update public.content_items set image='https://images.pexels.com/photos/4920541/pexels-photo-4920541.jpeg?auto=compress&cs=tinysrgb&w=900'
+  where type='chef' and title='Chef Mahnoor Fatima' and image like '%photo-1607631568010-a87245c0daf8%';
+update public.menu_items set image='https://images.pexels.com/photos/6170675/pexels-photo-6170675.jpeg?auto=compress&cs=tinysrgb&w=900'
+  where name in ('Garlic Bread','Cheesy Garlic Bread') and image like '%photo-1573140247632-f8fd74997d5c%';
+update public.menu_items set image='https://images.pexels.com/photos/29839587/pexels-photo-29839587.jpeg?auto=compress&cs=tinysrgb&w=900'
+  where name='BBQ Chicken' and (image like '%photo-1574071318508-1cdbab80d002%' or image like '%photo-1604382354936-07c5d9983bd3%');
+update public.menu_items set image='https://images.pexels.com/photos/19102880/pexels-photo-19102880.jpeg?auto=compress&cs=tinysrgb&w=900'
+  where name='Classic Margherita' and image like '%photo-1604382354936-07c5d9983bd3%';
+update public.menu_items set image='https://images.pexels.com/photos/4042014/pexels-photo-4042014.jpeg?auto=compress&cs=tinysrgb&w=900'
+  where name='Shola Special' and image like '%photo-1548365328-8c6db3220e4c%';
+update public.menu_items set image='https://images.pexels.com/photos/5175578/pexels-photo-5175578.jpeg?auto=compress&cs=tinysrgb&w=900'
+  where name='Chicken Alfredo Pasta' and image like '%photo-1621996346565-e3dbc646d9a9%';
+update public.menu_items set image='https://images.unsplash.com/photo-1621996346565-e3dbc646d9a9?auto=format&fit=crop&w=900&q=80'
+  where name='Tikka Masala Pasta' and image like '%photo-1563379926898-05f4575a45d8%';

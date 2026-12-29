@@ -1,5 +1,5 @@
-import { Component, type ReactNode } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Component, useEffect, type ReactNode } from 'react'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Account, Blog, Cart, Checkout, Chefs, ForgotPassword, Login, Signup, Contact, CustomerLayout, Deals, Gallery, Home, Menu, Notifications, ReviewsPage, Track } from './customer'
 import { AdminActivity, AdminContent, AdminMyActivity, AdminNotifications, AdminSecurity, AdminCustomers, AdminDeals, AdminLayout, AdminMenu, AdminOrders, AdminReports, AdminReviews, AdminSettings, AdminTeam, Dashboard } from './admin'
 
@@ -12,8 +12,19 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
+function ScrollToTop() {
+  const { pathname, key } = useLocation()
+  useEffect(() => {
+    // Every page opens from the top (navbar, footer, gallery, menu — all links).
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior })
+    document.documentElement.scrollTop = 0
+    document.body.scrollTop = 0
+  }, [pathname, key])
+  return null
+}
+
 export default function App() {
-  return <ErrorBoundary><Routes>
+  return <ErrorBoundary><ScrollToTop /><Routes>
     <Route path="/" element={<Navigate to="/customer" replace />} />
     <Route path="/customer" element={<CustomerLayout />}>
       <Route index element={<Home />} />
